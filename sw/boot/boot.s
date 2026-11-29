@@ -61,8 +61,21 @@ reset:  sei
         lda #<msg_hello
         ldx #>msg_hello
         jsr uart_puts
+        lda #0                  ; the power-on check line, a third of a second
+        sta tattr
+        lda #1
+        sta col
+        lda #14
+        sta row
+        lda #<msg_check
+        ldx #>msg_check
+        jsr print
         jsr wait_frame          ; let the pads be read once
         jsr wait_frame
+        ldx #20
+@chk:   jsr wait_frame
+        dex
+        bne @chk
         lda PAD1
         ora PAD2
         and #$20                ; Select held: the boot ROM menu
@@ -248,7 +261,7 @@ logo:   lda #15
         sta $8111
         lda #1
         sta tattr
-        lda #14
+        lda #15
         sta col
         lda #9
         sta row
@@ -257,7 +270,7 @@ logo:   lda #15
         jsr print
         lda #0
         sta tattr
-        lda #10
+        lda #12
         sta col
         lda #12
         sta row
@@ -334,7 +347,7 @@ check_dir:
 @good:  sta ngames
         lda #2
         sta tattr
-        lda #14
+        lda #15
         sta col
         lda #3
         sta row
@@ -947,14 +960,15 @@ irq_entry:
         jmp (IRQ_VEC)
 
         .rodata
-msg_title:  .byte "RETRO KONSOL", 0
-msg_sub:    .byte "6502 . NEXYS 4 DDR", 0
+msg_title:  .byte "AMIRAL 64", 0
+msg_sub:    .byte "AMIRAL OYUN EVI", 0
+msg_check:  .byte "AMIRAL 64  64K RAM  5 KANAL SES  HAZIR", 0
 msg_pick:   .byte "OYUN SEC", 0
 msg_help:   .byte "OKLAR: SEC  SPACE/ENTER: OYNA", 0
 msg_nocart: .byte "KARTUS BULUNAMADI", 0
 msg_bram:   .byte "BRAM", 0
 msg_flash:  .byte "FLASH", 0
-msg_hello:  .byte 13, 10, "RETRO KONSOL BOOT ROM", 13, 10
+msg_hello:  .byte 13, 10, "AMIRAL 64 BOOT ROM", 13, 10
 msg_prompt: .byte "K65> ", 0
 msg_load:   .byte 13, 10, "LOADING", 13, 10, 0
 msg_ok:     .byte "OK", 13, 10, 0

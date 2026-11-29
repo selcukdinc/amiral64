@@ -27,6 +27,7 @@
         .export _ses_muzik, _ses_dur, _ses_efekt, _ses_hizlan, _ses_sessiz, _ses_ses, _ses_sondur
         .export _ses_caliyor, _ses_surum, _ses_tick, _ses_perde
         .export _ses_on, _ses_playing           ; (for the tests and tools/sesdinle.py)
+        .export _ses_kanal_ses
         .import _k_nmi_hook, _k_nmi_hook_on
 
 APU  = $8100
@@ -1143,3 +1144,21 @@ voltab:
         .endrepeat
         .endrepeat
 lfotab: .byte 0, 2, 4, 6, 8, 6, 4, 2, 0, <-2, <-4, <-6, <-8, <-6, <-4, <-2
+
+        .code
+; unsigned char ses_kanal_ses(unsigned char ch): the volume (0-15) now written to APU channel ch (0-4),
+; 0 when nothing sounds on it; for level meters (the launcher's music box)
+_ses_kanal_ses:
+        tax
+        lda ch_src,x
+        cmp #$FF
+        beq @quiet
+        lda ch_last,x
+        cmp #$FF
+        beq @quiet
+        and #$0F
+        ldx #0
+        rts
+@quiet: lda #0
+        tax
+        rts

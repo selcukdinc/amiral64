@@ -2,12 +2,17 @@
 include ../../lib/ortak.ses
 
 # the sparks fly in for 8 rows, the title flashes on the crash
-song acilis bpm=120 filtre=1
-  sq1: v12 @pluck o5 c16 e16 g16 >c16 e16 g16 >c8 @lead25 ~3,6 e2. r4
-  sq2: v9 r2 @swell o5 g2. r4
-  tri: r2 @bass o3 c2. r4
-  noi: r2 @crash n3,2. r4
-  wav: v11 r2 @wsine o4 c2. r4
+# The opening fanfare of AMIRAL 64 (about 6.5 s at 110 bpm, three bars of 16 sixteenths): all five channels.
+#   bar 1  night sea: ripples on the wave channel, a low pedal on the triangle, a wash of surf on the noise
+#   bar 2  the lighthouse beam sweeps: brass chords come in on the squares, a snare roll crescendo, bass steps
+#   bar 3  eight rising notes (one for each letter of AMIRAL 64, 8 sixteenths) on the wave channel, then the
+#          final D major chord with the crash (the white flash)
+song acilis bpm=110 filtre=1
+  sq1: r1 @majarp v11 o4 d2 @majarp v12 g2 r4 r4 @majarp v13 o4 d2
+  sq2: r1 @lead25 v8 o4 a2 >d2< r4 r4 @lead25 v10 o5 a2
+  tri: @bass o2 d1 @bassp d4 d4 g4 g4 d8 a8 d8 a8 @bass d2
+  noi: v4 @crash n14,1 v6 [@snare n6,16]4 v8 [@snare n5,16]4 v10 [@snare n4,16]4 v12 [@snare n3,16]4 v9 [@hat n1,16 n1,16]4 v13 @crash n3,2
+  wav: @wsine v8 o4 [d16 a16 >d16< a16 f+16 a16 >d16< a16]2 @wvox v9 o4 f+2 a2 @wsaw v10 o4 d16 f+16 a16 >d16 f+16 a16 >d16 f+16< @wsine v10 >a2<
 end
 
 macro mel1  l8 e a >c <b a4 e4 | f a >c d c4 <a4 | g >c e d c4 <g4 | b >d <b g a2
@@ -20,6 +25,32 @@ song menu bpm=100 filtre=1
   tri: L o3 [@bassp a8 r8 a8 >a8< @bassp f8 r8 f8 >f8< @bassp c8 r8 c8 >c8< @bassp g8 r8 g8 >g8<]4
   noi: v9 [r1]8 L [*hats]16
   wav: v7 L o4 [@wvox c1 c1 e1 d1]2
+end
+
+macro shan1  l8 e4 g b4 g e4 | d4 f+ a4 f+ d4
+macro shan2  l8 g4 b >e4 <b g4 | f+4 a >d4 <a f+4
+macro shanz  l8 e4 g4 b4 >e4<
+macro shanb  l8 [e r b r]2 [d r a r]2
+
+# a calm sea shanty for the music box (E minor, 8 bars, loops)
+song deniz bpm=92 filtre=1
+  sq1: v9 @lead L o4 *shan1 *shan2 *shan1 *shanz e1
+  sq2: v5 @minarp L o3 e1 d1 g1 f+1 e1 d1 g1 e1
+  tri: @bassp L o2 *shanb *shanb *shanb *shanb
+  noi: v5 L [@hat n1,8 n1 n1 @ohat n2 @hat n1 n1 n1 n1]8
+  wav: v6 @wsine L o3 [e2 b2 d2 a2]2 g2 >d2< f+2 >c+2< e2 b2 e2 >e2<
+end
+
+macro marsh1  l8 o4 g8. g16 g8 r8 o5 c4 e4 | o4 g8. g16 g8 r8 o5 d4 g4 | o4 g8. g16 g8 r8 o5 c4 e4 | o5 g4. f8 e4 c4
+macro marsh2  l8 o5 e8. e16 e8 r8 g4 f4 | o5 e8. d16 d8 r8 c4 o4 b4 | o4 a8. a16 a8 r8 o5 c4 e4 | o5 d4. c8 o4 b4 g4
+
+# a victory march (C major, loops)
+song zafer bpm=118 filtre=1
+  sq1: v10 @lead25 L o4 *marsh1 *marsh2
+  sq2: v7 @pluck L o3 [c8 g8 e8 g8 c8 g8 e8 g8 | g8 >d8< b8 >d8< g8 >d8<b8 >d8<]4
+  tri: @bassp L o2 [c4 c4 g4 g4 | g4 g4 d4 d4]4
+  noi: v8 L [@snare r8 n6 r8 n6 @hat n1 n1 n1 n1]8
+  wav: v8 @worgan L o4 [c2 e2 g2 e2 | b2 d2 g2 d2]2
 end
 
 sfx secim pri=3

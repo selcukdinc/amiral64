@@ -15,6 +15,8 @@ void big_init(const unsigned char *slot_tiles, unsigned char slots, unsigned cha
     big_reset();
 }
 
+void big_setpal(unsigned char pal) { bpal = pal; }
+
 void big_reset(void) {
     unsigned char i;
     used = 0;

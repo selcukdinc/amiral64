@@ -20,6 +20,10 @@ static void put(unsigned char slot, unsigned char i, const char *name, unsigned 
     p[3] = (unsigned char)score; p[4] = (unsigned char)(score >> 8); p[5] = (unsigned char)(score >> 16);
 }
 
+unsigned char rekor_gecerli(unsigned char slot) {
+    return slot < REKOR_SLOTS && BASE[(unsigned)slot * SLOT_SIZE] == sum(slot);
+}
+
 void rekor_baslat(unsigned char slot, unsigned long ust) {
     if (slot >= REKOR_SLOTS) return;
     if (BASE[(unsigned)slot * SLOT_SIZE] == sum(slot)) return;
