@@ -11,6 +11,7 @@ import os, sys, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from emu6502 import Konsol, write_png
+from mkcart import build, ek_block
 
 ROOT = os.path.join(HERE, "..")
 B = os.path.join(ROOT, "sw", "build")
@@ -28,7 +29,7 @@ def load(name, low=False):
         k.ram[0x400:0x400 + len(g)] = g
         k.pc = 0x400
         if os.path.exists(os.path.join(B, f"game_{name}.bin.ek")):   # extra data: where the loader leaves the port
-            k.cart = bytearray(rom(f"game_{name}.bin.ek")); k.cart_addr = 0
+            k.cart = bytearray(ek_block(rom(f"game_{name}.bin.ek"))); k.cart_addr = 0
     else:
         k.game[:len(g)] = g
         k.pc = 0x9000

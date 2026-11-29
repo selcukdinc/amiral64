@@ -59,6 +59,7 @@ typedef struct { unsigned char y, x, pattern, attr; } sprite_t;
 extern volatile unsigned char frame_count;
 extern unsigned char pad[4], pad_new[4];
 extern unsigned char split_line, split_xl, split_xh, split_y;   /* raster split (0 = none) */
+extern unsigned char split2_line, split2_xl, split2_xh, split2_y;   /* a second split in the same frame (0 = none) */
 extern unsigned char k_esc_menu;           /* 1 (default): Esc on the keyboard goes back to the menu */
 
 void k_init(void);                         /* NMI handler, font, default palettes, clear screen and sprites */
@@ -78,6 +79,7 @@ void k_sprite(unsigned char i, int x, int y, unsigned char pattern, unsigned cha
 void k_hide_sprites(unsigned char from);
 void k_scroll(unsigned x, unsigned char y);
 void k_split(unsigned char line, unsigned x, unsigned char y);   /* from line+2 on use this scroll */
+void k_split2(unsigned char line, unsigned x, unsigned char y); /* a second band from line+2 on: line >= the first line + 4; 0 = off */
 unsigned char k_rand(void);
 void k_seed(unsigned s);
 void k_tone(unsigned char ch, unsigned period, unsigned char ctl, unsigned char env);
@@ -85,7 +87,17 @@ void k_sfx(unsigned char id);
 void k_sound_off(void);
 void k_seg_number(unsigned n);             /* decimal on the 7-segment display */
 void k_menu(void);                         /* back to the boot ROM menu */
-void k_ek_yukle(void);                     /* extra data from the cartridge (game_c_ek.cfg, lib/ek.c) */
+void k_ek_yukle(void);                     /* extra data from the cartridge (game_c_ek.cfg, lib/ek.s) */
+
+/* More shared parts, each with its own header and notes (link only what a game uses, they sit in konsolx.lib):
+ *   fade.h     k_fade_out / k_fade_in / k_flash / k_shake          screen transitions and effects
+ *   kamera.h   kam_init / kam_takip / kam_uygula                   horizontal scrolling with column streaming
+ *   msprite.h  msp_draw / anim_step / msp_pattern + msp_flush      metasprites, animation tables, pattern streaming
+ *   kutu.h     kutu_ac / kutu_yaz / kutu_adim                      story text box, typed letter by letter
+ *   rekor.h    rekor_baslat / rekor_sira / rekor_ekle / rekor_isim_gir   high score tables and name entry (RAM $0210-$02DF)
+ *   durak.h    durak                                               the pause menu
+ *   ses.h      the sound engine; bigtext.h big title letters; vunpack = k_vunpack
+ * k_split2 (above) adds a second raster band. tests/libtest.c and the "kutuphane" test section show each call used. */
 
 /* sound effects for k_sfx */
 #define SFX_BLIP    0

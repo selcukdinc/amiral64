@@ -100,6 +100,11 @@ void k_split(unsigned char line, unsigned x, unsigned char y) {
     split_line = line;
 }
 
+void k_split2(unsigned char line, unsigned x, unsigned char y) {
+    split2_xl = (unsigned char)x; split2_xh = x >> 8; split2_y = y;
+    split2_line = line;
+}
+
 unsigned char k_esc_menu = 1;
 
 unsigned char k_key(unsigned char code) {
@@ -159,6 +164,7 @@ void k_init(void) {
     unsigned char r, b, v, k;
     PPU_CTRL = 0;
     split_line = 0;
+    split2_line = 0;
     k_scroll(0, 0);
     k_install_irq();
     /* font: 1 bpp glyphs -> 4 bpp tiles 32..95 in colour 1 */

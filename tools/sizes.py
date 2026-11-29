@@ -32,6 +32,8 @@ def rows():
     out = []
     for m in sorted(glob.glob(os.path.join(B, "game_*.map"))):
         name = os.path.basename(m)[5:-4]
+        if os.path.basename(m) == "game_libtest.map":      # the library test program is not a game
+            continue
         s = segments(m)
         binsize = os.path.getsize(os.path.join(B, f"game_{name}.bin"))
         limit = 0x7C00 if name in LOW else 0x5000

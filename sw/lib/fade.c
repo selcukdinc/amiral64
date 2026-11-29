@@ -1,0 +1,88 @@
+/* Palette fades, flash and screen shake: see fade.h */
+#include "konsol.h"
+#include "fade.h"
+
+unsigned char fade_snap[512];           /* 256 colours as stored in the PPU: [GGGGBBBB, ----RRRR] */
+static unsigned char snapped;
+unsigned char fade_scl[17 * 16];        /* scl[level * 16 + c] = c * level / 16, rounded (made on the first snapshot) */
+static unsigned char scl_made;
+
+void k_fade_snap(void) {
+    unsigned i;
+    unsigned char l, c;
+    if (!scl_made) {
+        for (l = 0; l <= 16; ++l)
+            for (c = 0; c < 16; ++c) fade_scl[(l << 4) + c] = (unsigned char)(((unsigned)c * l + 8) >> 4);
+        scl_made = 1;
+    }
+    k_vaddr(0x5000);
+    for (i = 0; i < 512; ++i) fade_snap[i] = PPU_VDATA;
+    snapped = 1;
+}
+
+extern unsigned char fade_level_arg, fade_mask_arg;
+void fade_apply(void);                    /* fadeapply.s */
+
+/* the snapshot towards black (mask 0) or towards white (mask 15: the table is used on the complement)
+ * by `level` 0..16 (16 = unchanged) */
+static void apply(unsigned char level, unsigned char mask) {
+    fade_level_arg = level; fade_mask_arg = mask;
+    fade_apply();
+}
+
+void k_fade_level(unsigned char level) {
+    if (!snapped) k_fade_snap();
+    apply(level > 16 ? 16 : level, 0);
+}
+
+void k_fade_out(unsigned char frames) {
+    unsigned char f;
+    k_fade_snap();
+    for (f = 1; f <= frames; ++f) {
+        k_wait_frame();
+        apply(16 - (unsigned char)(((unsigned)f * 16) / frames), 0);
+    }
+    apply(0, 0);
+}
+
+void k_fade_in(unsigned char frames) {
+    unsigned char f;
+    k_fade_snap();
+    apply(0, 0);
+    for (f = 1; f <= frames; ++f) {
+        k_wait_frame();
+        apply((unsigned char)(((unsigned)f * 16) / frames), 0);
+    }
+    apply(16, 0);
+}
+
+void k_flash(unsigned char frames) {
+    unsigned char f;
+    k_fade_snap();
+    apply(0, 15);                         /* all white */
+    for (f = 1; f <= frames; ++f) {
+        k_wait_frame();
+        apply((unsigned char)(((unsigned)f * 16) / frames), 15);
+    }
+    apply(16, 15);
+}
+
+signed char shake_dx, shake_dy;
+static unsigned char sh_amp, sh_left, sh_total;
+
+void k_shake(unsigned char amp, unsigned char frames) {
+    sh_amp = amp; sh_left = sh_total = frames;
+}
+
+void k_shake_tick(void) {
+    unsigned char a;
+    if (!sh_left) { shake_dx = shake_dy = 0; return; }
+    --sh_left;
+    a = (unsigned char)(((unsigned)sh_amp * sh_left) / sh_total);   /* dies down */
+    if (!a) { shake_dx = shake_dy = 0; return; }
+    shake_dx = (signed char)(k_rand() % (2 * a + 1)) - (signed char)a;
+    shake_dy = (signed char)(k_rand() % (2 * a + 1)) - (signed char)a;
+}
+
+void k_scroll_s(unsigned x, unsigned char y) { k_scroll(x + shake_dx, y + shake_dy); }
+void k_split_s(unsigned char line, unsigned x, unsigned char y) { k_split(line, x + shake_dx, y + shake_dy); }

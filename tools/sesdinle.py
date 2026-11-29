@@ -12,6 +12,7 @@ import os, sys, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from emu6502 import Konsol
+from mkcart import ek_block
 from apu_model import render_log, write_wav
 
 B = os.path.join(HERE, "..", "sw", "build")
@@ -24,7 +25,7 @@ def player(name, v2=False):
     g = open(os.path.join(B, f"sesoyna_{name}.bin"), "rb").read()
     k.ram[0x400:0x400 + len(g)] = g
     ek = os.path.join(B, f"sesoyna_{name}.bin.ek")
-    k.cart = bytearray(open(ek, "rb").read()) if os.path.exists(ek) else bytearray()   # as the loader leaves it
+    k.cart = bytearray(ek_block(open(ek, "rb").read())) if os.path.exists(ek) else bytearray()   # as the loader leaves it
     k.cart_addr = 0
     k.pc = 0x400
     syms = {}

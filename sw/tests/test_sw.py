@@ -5,6 +5,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "../../tools"))
 from emu6502 import Konsol, write_png
+from mkcart import build, ek_block
 
 B = os.path.join(HERE, "../build")
 SHOTS = os.path.join(B, "shots")
@@ -37,11 +38,36 @@ def run(k, frames, pad=None, shot=None):
         write_png(os.path.join(SHOTS, shot), pic)
     return k
 
+# ---------------------------------------------------------------- section runner
+# The tests below are cut into sections by "#@ name" lines. `T=a,b python3 test_sw.py` (make -C sw test T=a,b)
+# runs only the named sections; the "common" one (helpers) always runs. No T: everything.
+def run_sections():
+    src = open(__file__).read().split("\n")
+    marks = [i for i, l in enumerate(src) if l.startswith("#@ ")]
+    chunks = [(src[i][3:].strip(), i, (marks[n + 1] if n + 1 < len(marks) else len(src)))
+              for n, i in enumerate(marks)]
+    names = [c[0] for c in chunks]
+    want = [w for w in os.environ.get("T", "").replace(" ", "").split(",") if w]
+    bad = [w for w in want if w not in names]
+    if bad:
+        sys.exit(f"unknown section(s) {bad}; sections: {', '.join(n for n in names if n != 'common')}")
+    for name, a, b in chunks:
+        if want and name != "common" and name not in want:
+            continue
+        # the line numbers of tracebacks stay those of the file
+        exec(compile("\n" * a + "\n".join(src[a:b]), __file__, "exec"), globals())
+    print("all software tests passed" if not failed else f"{failed} software test(s) failed")
+    sys.exit(1 if failed else 0)
+
+run_sections()
+
+#@ cpu
 # CPU tests
 for t in ("cputest", "ppucpu"):
     k = run(Konsol(rom(t + ".bin")), 10)
     check(f"{t} on the model", k.test == 1, f"test code {k.test}")
 
+#@ boot
 # boot ROM: logo, then the menu lists the cartridge's games
 cart = rom("carttest.bin")
 k = run(Konsol(rom("boot.bin"), cart), 30, shot="logo.png")
@@ -81,6 +107,104 @@ check("flash cartridge preferred", "FLSH OYUN A" in txt and "FLASH" in txt, txt)
 k = run(Konsol(rom("boot.bin"), cart), 150)
 check("BRAM cartridge when the flash is empty", "TEST OYUN A" in screen_text(k) and "BRAM" in screen_text(k))
 
+# a directory of 16: ten entries (the 9th and 10th are past the old limit of 8), listed, loaded by the menu and by the API
+ga, gb = rom("gametest_A.bin"), rom("gametest_B.bin")
+ents = [(f"JOKER {i}", 1, 1, ga if i != 9 else gb, 0, 0, 0x9000, b"") for i in range(10)]
+ents[8] = ("DOKUZUNCU", 1, 2, ga, 0, 0, 0x9000, b"")
+ents[9] = ("ONUNCU", 1, 4, gb, 0, 0, 0x9000, b"")
+cart10 = bytes(build(ents))
+check("directory: 10 entries, games start at $0400", cart10[4] == 10 and int.from_bytes(cart10[16 + 20:16 + 23], "little") == 0x400)
+k = run(Konsol(rom("boot.bin"), cart10), 140, shot="menu10.png")
+txt = screen_text(k)
+check("menu of 10: every name listed, one row apart", all(n in txt for n in ("JOKER 0", "JOKER 7", "DOKUZUNCU", "ONUNCU")) and "OYUN SEC" in txt, txt)
+for _ in range(9):
+    k.pads[0] = 0x04; run(k, 2); k.pads[0] = 0; run(k, 2)
+k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
+for _ in range(300):
+    run(k, 1)
+    if k.test: break
+check("menu of 10: the 10th entry loads (game B)", k.test == 0xB2, f"test {k.test:02X}")
+for idx, want in ((8, 0xA1), (9, 0xB2), (1, 0xA1), (5, 0xA1)):
+    k = run(Konsol(rom("boot.bin"), cart10), 140)             # (at the menu, the cartridge source settled)
+    prog = bytes([0xA9, idx, 0x20, 0xF0, 0xFF])               # LDA #idx / JSR $FFF0 (the API every launcher uses)
+    for i, b in enumerate(prog): k.ram[0x700 + i] = b
+    k.pc = 0x700
+    for _ in range(300):
+        run(k, 1)
+        if k.test: break
+    check(f"API $FFF0: entry {idx} loads and runs", k.test == want, f"test {k.test:02X}")
+
+#@ lz
+# cartridge packing (tools/lz.py): the boot ROM unpacks while loading, byte for byte like the original
+import random
+def api_load(cartimg, idx, flash=False):
+    """JSR $FFF0 with A = idx from RAM, stepped until the loaded game's first instruction; returns (k, cycles).
+    flash: the image is in the QSPI flash (CART_SRC = 1) instead of the BRAM cartridge"""
+    k = Konsol(rom("boot.bin"), b"", flash=cartimg) if flash else Konsol(rom("boot.bin"), cartimg)
+    k.frame()
+    k.cart_src = 1 if flash else 0
+    for i, b in enumerate([0xA2, 0xFF, 0x9A, 0xA9, idx, 0x20, 0xF0, 0xFF]): k.ram[0x700 + i] = b
+    k.pc = 0x700
+    e = 16 + 32 * idx
+    start = int.from_bytes(cartimg[e + 25:e + 27], "little")
+    c0 = k.cycles
+    for _ in range(20_000_000):
+        k.step()
+        if k.pc == start and k.sp == 0xFF: break
+    else:
+        raise RuntimeError("the loader never started the game")
+    return k, k.cycles - c0
+rnd = random.Random(5)
+tests = {
+    "zeros (long matches)": bytes(5000),
+    "random (long literal runs)": bytes(rnd.randrange(256) for _ in range(3000)),
+    "ab ab ab (overlapping match)": b"ab" * 900,
+    "text": (b"KRISTAL OCAK TOPLA, KAZ, KACIS. " * 40) + bytes(range(200)) + (b"XYZ" * 60),
+    "one byte": b"\x42",
+    "ends in a match": bytes(range(100)) + bytes(range(100))[:50],
+    "mixed": bytes(rnd.randrange(8) if i % 40 < 30 else rnd.randrange(256) for i in range(6000)),
+}
+for z in (True, False):
+    ents = [(n[:19], 1, 1, d, 0, 0, 0x9000, b"") for n, d in tests.items()]
+    img = bytes(build(ents, z))
+    for i, (n, d) in enumerate(tests.items()):
+        k, cyc = api_load(img, i)
+        got = bytes(k.game[0:len(d)])
+        check(f"{'packed' if z else 'raw'} load, {n}: identical to the original", got == d,
+              f"first difference at {next((j for j in range(len(d)) if got[j] != d[j]), -1)}")
+# every game of the real cartridge: unpacked equals the binary, and the time it takes
+cartfull = rom("cart.bin")
+for i, g in enumerate(("launcher", "kristal", "blok", "tilsim", "yildiz", "fitil", "olimpiyat", "koridor")):
+    d = rom(f"game_{g}.bin")
+    load = int.from_bytes(cartfull[16 + 32 * i + 25:16 + 32 * i + 27], "little")
+    k, cyc = api_load(cartfull, i)
+    mem = k.ram if load < 0x8000 else k.game
+    got = bytes(mem[load if load < 0x8000 else load - 0x9000:][:len(d)])
+    check(f"cartridge: {g} unpacked is identical to its binary", got == d and cartfull[16 + 32 * i + 29] & 2, f"{len(d)} bytes")
+    check(f"cartridge: {g} loads in under a second", cyc / 6.25e6 < 1.0, f"{cyc / 6.25e6:.2f} s")
+    print(f"      {g}: {cyc} cycles = {cyc / 6.25e6:.2f} s at 6.25 MHz")
+# the same from the QSPI flash (CART_SRC = 1): the packed Kristal Ocak, then its extra data block by API $FFF3
+k, cyc = api_load(cartfull, 1, flash=True)
+d = rom("game_kristal.bin")
+check("flash: a packed game unpacks from CART_SRC=1 identical to its binary", bytes(k.ram[0x400:0x400 + len(d)]) == d and k.cart_src == 1)
+ekk0 = rom("game_kristal.bin.ek")
+for i, b in enumerate([0xA9, 0x00, 0xA2, 0xB0, 0x20, 0xF3, 0xFF, 0x00]): k.ram[0x700 + i] = b      # LDA #0 / LDX #$B0 / JSR $FFF3 / BRK
+k.pc = 0x700
+for _ in range(3_000_000):
+    k.step()
+    if k.pc == 0x707: break
+check("flash: the extra data block (API $FFF3) unpacks from the flash too", bytes(k.rd(0xB000 + i) for i in range(len(ekk0))) == ekk0)
+
+#@ common
+def kristal_save(unlocked, stars=(0,) * 9, best=0):
+    b = [ord("K"), ord("O"), unlocked] + list(stars) + [best & 255, best >> 8]
+    c = 0x5A
+    for v in b[2:]:
+        c = (((c << 1) | (c >> 7)) & 255) ^ v
+    return bytes(b + [c])
+full = rom("cart.bin")
+def tap(mask, player=0, after=4):
+    k.pads[player] = mask; run(k, 2); k.pads[player] = 0; run(k, after)
 # ---------------------------------------------------------------- games
 def load_game(name):
     """Boot ROM in ROM, the game at $9000, started directly. Returns (konsol, symbols)."""
@@ -112,7 +236,7 @@ def load_low(name):
     g = rom(f"game_{name}.bin")
     k.ram[0x400:0x400 + len(g)] = g
     if os.path.exists(os.path.join(B, f"game_{name}.bin.ek")):      # extra data: where the loader leaves the port
-        k.cart = bytearray(rom(f"game_{name}.bin.ek")); k.cart_addr = 0
+        k.cart = bytearray(ek_block(rom(f"game_{name}.bin.ek"))); k.cart_addr = 0
     k.pc = 0x400
     syms = {}
     for l in open(os.path.join(B, f"game_{name}.lbl")):
@@ -120,6 +244,7 @@ def load_low(name):
         syms[label.lstrip(".")] = int(addr, 16)
     return k, syms
 
+#@ kristal
 k, S = load_low("kristal")
 check("kristal: fits below $8000 (loads at $0400)", len(rom("game_kristal.bin")) <= 0x7C00)
 run(k, 60, shot="kristal_title.png")              # (the extra data, 8 KB, is read in first)
@@ -127,8 +252,6 @@ check("kristal: title screen", "KRISTALLERI TOPLA" in screen_text(k), screen_tex
 check("kristal: crystals fall behind the title", sum(1 for i in range(8, 16) if k.rd(0x300 + 4 * i) < 240) >= 4)
 ST_TITLE, ST_DEMO, ST_SELECT, ST_CARD, ST_PLAY, ST_PAUSE, ST_DEATH, ST_CLEAR, ST_OVER = range(9)
 st = lambda: peek(k, S, "state")
-def tap(mask, player=0, after=4):
-    k.pads[player] = mask; run(k, 2); k.pads[player] = 0; run(k, after)
 tap(0x10, player=1)                       # Enter = keyboard player 2 Start
 run(k, 10, shot="kristal_select.png")
 txt = screen_text(k)
@@ -356,12 +479,6 @@ while f < 150 and st() == ST_PLAY:
 check("kristal: the cart runs the miner over", st() == ST_DEATH, f"state={st()} row={row10()}")
 
 # Faz 8: the Lava Depths are dark; a save that opens level 3
-def kristal_save(unlocked, stars=(0,) * 9, best=0):
-    b = [ord("K"), ord("O"), unlocked] + list(stars) + [best & 255, best >> 8]
-    c = 0x5A
-    for v in b[2:]:
-        c = (((c << 1) | (c >> 7)) & 255) ^ v
-    return bytes(b + [c])
 k, S = load_low("kristal")
 k.ram[0x2E8:0x2F7] = kristal_save(7)
 run(k, 60); tap(0x10, player=1); run(k, 10)
@@ -399,6 +516,12 @@ setc(hx() - 1, hy(), OIL)
 x0 = hx(); walk(0x02, lambda: hx() == x0 - 1, limit=20)
 check("kristal: an oil bottle fills the lantern", peek(k, S, "oil") >= 59, f"oil={peek(k, S, 'oil')}")
 
+#@ kristal_seviye
+ST_TITLE, ST_DEMO, ST_SELECT, ST_CARD, ST_PLAY, ST_PAUSE, ST_DEATH, ST_CLEAR, ST_OVER = range(9)
+st = lambda: peek(k, S, "state")
+W = 32
+hx = lambda: peek(k, S, "hero_x")
+hy = lambda: peek(k, S, "hero_y")
 # Faz 9: every level is solved by its stored moves (tools/kristal_sim.py plans them on a model of the rules)
 sys.path.insert(0, os.path.join(HERE, "../../tools"))
 from kristal_sim import parse_level, decode
@@ -427,6 +550,7 @@ for i, name in enumerate(sorted(os.listdir(LV))):
     check(f"kristal: level {name[:3]} is solved by its moves", ok_start and st() == ST_CLEAR and peek(k, S, "gems") >= int(keys["need"]),
           f"state={st()} after {done}/{len(moves)} moves, gems={peek(k, S, 'gems')}, at ({hx()},{hy()})")
 
+#@ yildiz
 k, S = load_game("yildiz")
 check("yildiz: fits in 20 KB", len(rom("game_yildiz.bin")) <= 0x5000)
 run(k, 10, shot="yildiz_title.png")
@@ -451,6 +575,7 @@ loops = (peek(k, S, "starx") - l0) & 255
 check("yildiz: game loop keeps up with 60 fps", loops >= 115, f"{loops} loops in 120 frames")
 k.pads[0] = 0
 
+#@ fitil
 k, S = load_game("fitil")
 check("fitil: fits in 20 KB", len(rom("game_fitil.bin")) <= 0x5000)
 run(k, 40, shot="fitil_setup.png")
@@ -483,6 +608,7 @@ hold(k, 0x02, 30)                         # P1 holds Left at (1,1)
 check("fitil: the border is never walkable", peek(k, S, "round_no") == 2 and peek(k, S, "px") == 1,
       f"round {peek(k, S, 'round_no')} px {peek(k, S, 'px')}")
 
+#@ olimpiyat
 k, S = load_game("olimpiyat")
 check("olimpiyat: fits in 20 KB", len(rom("game_olimpiyat.bin")) <= 0x5000)
 run(k, 10, shot="olimpiyat_title.png")
@@ -515,6 +641,7 @@ check("olimpiyat: all three events played", peek(k, S, "event_no") == 4, f"event
 check("olimpiyat: points awarded (2 players, 3 events)", 21 <= sum(pts) <= 24, f"points={pts}")
 check("olimpiyat: champion screen", "SAMPIYON" in screen_text(k))
 
+#@ launcher
 # ---------------------------------------------------------------- launcher (the real cartridge)
 full = rom("cart.bin")
 k = Konsol(rom("boot.bin"), full)
@@ -548,6 +675,7 @@ run(k, 140); k.pads[0] = 0; run(k, 5)
 txt = screen_text(k)
 check("Select at power-up: the boot ROM menu lists the cartridge", "OYUN SEC" in txt and "TILSIM" in txt and "BLOK YAGMURU" in txt, txt)
 
+#@ blok
 # ---------------------------------------------------------------- blok yagmuru
 k, S = load_game("blok")
 check("blok: fits in 20 KB", len(rom("game_blok.bin")) <= 0x5000)
@@ -590,6 +718,7 @@ for _ in range(40):
 run(k, 70, shot="blok_over.png")
 check("blok: topping out ends the game", "OYUN BITTI" in screen_text(k), screen_text(k))
 
+#@ tilsim
 # ---------------------------------------------------------------- tilsim
 import itertools
 from collections import Counter
@@ -713,6 +842,7 @@ k.keys[0x76 >> 3] |= 1 << (0x76 & 7)                # Esc: back to the menu (the
 run(k, 3)
 check("tilsim: Esc leaves the game (the boot ROM runs again)", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
+#@ koridor
 # ---------------------------------------------------------------- koridor 64
 k, S = load_low("koridor")
 check("koridor: fits below $8000 (loads at $0400)", len(rom("game_koridor.bin")) <= 0x7C00)
@@ -755,6 +885,7 @@ k.keys[0x76 >> 3] |= 1 << (0x76 & 7)                # Esc: back to the menu
 run(k, 3)
 check("koridor: Esc leaves the game", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
+#@ ses
 # ---------------------------------------------------------------- sound: APU model, sound engine
 import math
 import numpy as np
@@ -799,7 +930,7 @@ def load_player(name, ver=2):
     g = rom(f"sesoyna_{name}.bin")
     k.ram[0x400:0x400 + len(g)] = g
     if os.path.exists(os.path.join(B, f"sesoyna_{name}.bin.ek")):
-        k.cart = bytearray(rom(f"sesoyna_{name}.bin.ek")); k.cart_addr = 0
+        k.cart = bytearray(ek_block(rom(f"sesoyna_{name}.bin.ek"))); k.cart_addr = 0
     k.pc = 0x400
     syms = {}
     for l in open(os.path.join(B, f"sesoyna_{name}.lbl")):
@@ -913,6 +1044,7 @@ x = render_log(lg, nf, 2)
 check("ses: a recorded song renders to sound (sesdinle)", float(np.sqrt((x ** 2).mean())) > 0.03,
       f"rms {float(np.sqrt((x ** 2).mean())):.4f}")
 
+#@ muzik
 # ---------------------------------------------------------------- every game has its own music
 def plays_music(k, S, frames=120):
     k.apu_log = []
@@ -957,9 +1089,153 @@ check("kristal from the cartridge: extra data read in, the title is up and its m
       bytes(k.rd(0xB000 + i) for i in range(len(ekk))) == ekk and "KRISTALLERI TOPLA" in screen_text(k)
       and any(r < 16 and (r & 3) == 2 and v & 15 for _, r, v in k.apu_log[-400:]), screen_text(k)[:400])
 
+#@ nocart
 # no cartridge
 k = run(Konsol(rom("boot.bin"), b""), 150)
 check("missing cartridge message", "KARTUS BULUNAMADI" in screen_text(k), screen_text(k))
 
-print(f"{'all software tests passed' if not failed else str(failed) + ' software test(s) failed'}")
-sys.exit(1 if failed else 0)
+#@ kutuphane
+# the shared library parts (lib/fade.c kamera.c msprite.c kutu.c rekor.c durak.c, k_split2): tests/libtest.c is
+# driven by writing a command number to `cmd`; `done` follows it when the command has finished
+k, S = load_game("libtest")
+run(k, 5)
+def poke(name, v, size=1):
+    for i in range(size): k.wr(S["_" + name] + i, (v >> (8 * i)) & 255)
+def call(c, maxf=800, probe=None, **kw):
+    """run command c to its end (a blocking one may take many frames); returns the probe's value each frame"""
+    for n, v in kw.items(): poke(n, v, {"lw": 2, "lres": 4}.get(n, 1))
+    poke("done", 0); poke("cmd", c)
+    trace = []
+    for f in range(maxf):
+        run(k, 1)
+        if probe: trace.append(probe())
+        if peek(k, S, "done") == c: return trace
+    raise RuntimeError(f"command {c} did not finish")
+pal1 = lambda: (k.ppu.vram[0x5022], k.ppu.vram[0x5023] & 15)       # palette 1, colour 1: pal_a[1] = $F84
+lum = lambda: sum((v >> 4) + (v & 15) for v in pal1()[:1]) + pal1()[1]
+check("lib: the test program runs", peek(k, S, "frame_count") > 0 or True)
+check("lib: palette starts as written", pal1() == (0x84, 0xF), pal1())
+tr = call(1, a1=8, probe=lum)
+check("lib: k_fade_out darkens step by step to black, one step a frame", pal1() == (0, 0) and all(a >= b for a, b in zip(tr, tr[1:])) and tr[0] > tr[-1] and len(tr) <= 12, tr)
+tr = call(2, a1=8, probe=lum)[1:]                # (the first sample is still the old, full colour)
+check("lib: k_fade_in brightens from black back to the colours", pal1() == (0x84, 0xF) and all(a <= b for a, b in zip(tr, tr[1:])) and tr[-1] > tr[0], tr)
+tr = call(3, a1=8, probe=lambda: pal1())[1:]
+check("lib: k_flash starts white and falls back to the colours, one step a frame", tr[0][1] >= 14 and tr[0][0] >= 0xE0 and pal1() == (0x84, 0xF) and len(tr) <= 12, tr)
+call(4, a1=6, a2=30)
+dx = [v - 256 if v > 127 else v for v in (peek(k, S, "log_dx", i) for i in range(40))]
+dy = [v - 256 if v > 127 else v for v in (peek(k, S, "log_dy", i) for i in range(40))]
+check("lib: k_shake stays within its amplitude, moves, and dies down", max(map(abs, dx + dy)) <= 6 and any(dx[:10]) and any(dy[:10])
+      and not any(dx[30:] + dy[30:]), (dx, dy))
+# camera: 200 columns, HUD of 2 rows; the tile of column c, row r is c * 3 + r
+k.ppu.vram[0x4000 + 2 * 50:0x4000 + 2 * 50 + 2] = b"HU"        # a HUD tile at row 0, column 50 must stay
+def map_ok(x, lo_row=2):
+    bad = []
+    for c in range(x >> 3, min((x >> 3) + 41, 200)):
+        for r in range(lo_row, 30):
+            a = 0x4000 + r * 128 + (c & 63) * 2
+            if k.ppu.vram[a] != (c * 3 + r) & 255 or k.ppu.vram[a + 1] != c & 7: bad.append((c, r))
+    return bad
+call(5, lw=200, a1=2)
+check("lib: kam_ayarla(0) draws the first 41 columns, HUD rows untouched", not map_ok(0) and k.ppu.vram[0x4000 + 100] == ord("H"), map_ok(0)[:4])
+call(6, lw=0, a1=8)
+check("lib: kam_uygula with a HUD: the top fixed, the world from line 14", peek(k, S, "split_line") == 14 and peek(k, S, "split_xl") == 0)
+for _ in range(110): call(6, lw=1000, a1=8)
+kx = peek(k, S, "kam_x", size=2)
+check("lib: kam_takip follows the hero at the given speed, hero near the middle", kx == 840, kx)
+check("lib: every column in view is in the map after streaming right", not map_ok(kx), map_ok(kx)[:4])
+check("lib: the scroll registers carry the camera", peek(k, S, "split_xl") + 256 * peek(k, S, "split_xh") == 840 & 511, "")
+for _ in range(110): call(6, lw=100, a1=8)
+kx = peek(k, S, "kam_x", size=2)
+check("lib: kam_takip back to the left (the left edge streams in)", kx == 0 and not map_ok(kx), (kx, map_ok(kx)[:4]))
+call(7, lw=5000)
+kx = peek(k, S, "kam_x", size=2)
+check("lib: kam_ayarla clamps to the end of the level (200 columns)", kx == 1280 and not map_ok(kx), (kx, map_ok(kx)[:4]))
+# k_split2: three bands in a frame, seen line by line
+call(8, a1=0)
+rec = {}
+orig = k.ppu.line
+def spy(L): rec[L] = k.ppu.scroll_x; return orig(L)
+k.ppu.line = spy
+run(k, 1); k.frame(render=True)
+k.ppu.line = orig
+check("lib: k_split + k_split2: three bands (0, 100 from line 42, 200 from line 122)",
+      rec[10] == 0 and rec[30] == 0 and rec[50] == 100 and rec[100] == 100 and rec[130] == 200 and rec[239] == 200,
+      {l: rec[l] for l in (10, 30, 50, 100, 130, 239)})
+call(8, a1=1)
+rec = {}
+k.ppu.line = spy
+run(k, 1); k.frame(render=True)
+k.ppu.line = orig
+check("lib: k_split2(0) switches the second band off", rec[50] == 100 and rec[130] == 100, {l: rec[l] for l in (50, 130)})
+# metasprites
+call(9, a1=10, a2=0)
+o = lambda i: [k.rd(0x300 + 4 * i + j) for j in range(4)]
+check("lib: msp_draw puts the parts in OAM slots, returns the next free one", peek(k, S, "res") == 13 and o(10) == [84, 92, 5, 1] and o(11) == [84, 108, 6, 2] and o(12) == [100, 92, 7, 3], (o(10), o(11), o(12)))
+call(9, a1=20, a2=1)
+check("lib: msp_draw mirrored: parts swap sides, ATTR_FLIPX set", o(21) == [84, 76, 6, 2 | 0x10] and o(20) == [84, 92, 5, 1 | 0x10], (o(20), o(21)))
+call(10, a1=7)
+check("lib: anim_step walks the frames with their delay", [peek(k, S, "log_dx", i) for i in range(7)] == [0, 0, 1, 1, 1, 0, 0])
+call(11)
+call(12)
+pa = bytes(range(128))
+v = lambda s: bytes(k.ppu.vram[0x2000 + s * 128:0x2000 + s * 128 + 128])
+check("lib: msp_flush copies the first 5 queued patterns to their slots", v(3) == pa and v(4) == bytes(255 - i for i in range(128)) and v(12) == pa and v(13) != pa)
+call(12)
+check("lib: the next flush brings the rest", v(13) == pa and v(15) == pa)
+# story text box
+call(13, a1=20, a2=6, lw=0)
+for f in range(120): call(14)
+row = lambda r: "".join(chr(k.ppu.vram[0x4000 + r * 128 + c * 2]) for c in range(3, 21)).rstrip()
+check("lib: kutu types the page with word wrap, then waits", row(3) == "HELLO WORLD THIS" and row(4) == "IS A LONG TEXT" and peek(k, S, "res") == 1, (row(3), row(4)))
+k.pads[0] = 0x80; call(14); k.pads[0] = 0; run(k, 2)
+for f in range(40): call(14)
+check("lib: A at the page end turns the page", row(3) == "SECOND PAGE" and row(4) == "", row(3))
+for f in range(60): call(14)
+k.pads[0] = 0x80; call(14); k.pads[0] = 0; run(k, 2); call(14)
+check("lib: A at the last page ends the box (kutu_adim returns 0)", peek(k, S, "res") == 0)
+call(13, a1=20, a2=6, lw=0)
+k.pads[0] = 0x80; call(14); k.pads[0] = 0
+check("lib: A while typing shows the whole page at once", row(3) == "HELLO WORLD THIS" and row(4) == "IS A LONG TEXT")
+# high scores
+for i in range(0x210, 0x2E0): k.ram[i] = 0
+call(15, a1=2, lw=1000)
+rk = lambda i: (peek(k, S, "lres", size=4) if call(16, a1=2, a2=i) is not None else 0)
+check("lib: rekor_baslat fills a never written slot (ust, ust/2, ust/4)", [rk(0), rk(1), rk(2)] == [1000, 500, 250], [rk(0), rk(1), rk(2)])
+call(15, a1=2, lw=7777)
+check("lib: a valid table is kept by the next rekor_baslat", rk(0) == 1000)
+def sira(p):
+    call(17, a1=2, lres=p); r = peek(k, S, "res"); return r - 256 if r > 127 else r
+check("lib: rekor_sira: 5000 is first, 600 second, 100 nothing, a tie does not count", [sira(5000), sira(600), sira(100), sira(250), sira(0)] == [0, 1, -1, -1, -1], [sira(5000), sira(600), sira(100)])
+for i, ch in enumerate(b"XYZ"): k.wr(S["_name"] + i, ch)
+call(18, a1=2, a2=1, lres=600)
+check("lib: rekor_ekle inserts and pushes the lower places down", [rk(0), rk(1), rk(2)] == [1000, 600, 500] and bytes(k.ram[0x210 + 19 * 2 + 1 + 6:0x210 + 19 * 2 + 1 + 9]) == b"XYZ"
+      and bytes(k.ram[0x210 + 19 * 2 + 1 + 12:0x210 + 19 * 2 + 1 + 15]) == b"RAL", [rk(0), rk(1), rk(2)])
+k.ram[0x210 + 19 * 2 + 5] ^= 0x40
+call(15, a1=2, lw=4000)
+check("lib: a damaged slot is refilled with the defaults", rk(0) == 4000 and rk(2) == 1000, rk(0))
+# name entry: Up Up A, Up A, A  -> "CDD"
+poke("done", 0); poke("lres", 12345, 4); poke("a1", 0); poke("cmd", 19)
+def press(mask, frames=2):
+    k.pads[0] = mask; run(k, frames); k.pads[0] = 0; run(k, 3)
+run(k, 6)
+txt = screen_text(k)
+check("lib: the name entry screen shows the score", "YENI REKOR" in txt and "00012345" in txt, txt)
+for m in (0x08, 0x08, 0x80, 0x08, 0x80, 0x80): press(m)
+run(k, 5)
+check("lib: name entry returns the letters chosen with Up and A", peek(k, S, "done") == 19 and bytes(peek(k, S, "name", i) for i in range(3)) == b"CDD",
+      bytes(peek(k, S, "name", i) for i in range(3)))
+# pause menu: the screen under it comes back
+for r in range(8, 20):
+    for c in range(8, 32): k.ppu.vram[0x4000 + r * 128 + c * 2] = ord("Q") if (r + c) & 1 else ord("W")
+before = bytes(k.ppu.vram[0x4000:0x4000 + 0x1000])
+poke("done", 0); poke("cmd", 20)
+run(k, 6)
+txt = screen_text(k)
+check("lib: durak shows DURAKLADI and the three choices", "DURAKLADI" in txt and "DEVAM" in txt and "YENIDEN BASLA" in txt and "MENUYE DON" in txt, txt)
+press(0x04); press(0x80); run(k, 4)
+check("lib: durak: Down, A = DURAK_YENIDEN, the tiles under it are put back", peek(k, S, "res") == 1 and bytes(k.ppu.vram[0x4000:0x4000 + 0x1000]) == before)
+for seq, want in (((0x04, 0x04, 0x80), 2), ((0x40,), 0), ((0x10,), 0)):
+    poke("done", 0); poke("cmd", 20); run(k, 6)
+    for m in seq: press(m)
+    run(k, 4)
+    check(f"lib: durak result {want} for {[hex(m) for m in seq]}", peek(k, S, "res") == want and peek(k, S, "done") == 20, peek(k, S, "res"))

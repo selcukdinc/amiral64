@@ -1,44 +1,60 @@
 #!/usr/bin/env python3
 """Builds the konsol cartridge image (the games the boot ROM's menu offers).
 
-    mkcart.py out.bin out.mem "NAME:players:game.bin[:icon[:load]]" ...      (players like 1 or 2-4)
+    mkcart.py [-z] out.bin out.mem "NAME:players:game.bin[:icon[:load]]" ...      (players like 1 or 2-4)
 
 A name starting with '*' marks the launcher (flags bit0): the boot ROM starts it instead of its own menu.
 icon: a number the launcher uses for the game's picture (0 = generic).
 load: load address in hex (default 9000: up to 20 KB; 0400: up to 31 KB, see sw/game_c_low.cfg).
 
-Layout: 16-byte header ("K65C", game count, version 1), 8 directory entries of 32 bytes
-(name 20 bytes, offset 3, size 2, load address 2, min players, max players, flags, icon, 0), games from $0200.
-A game's extra data (<game.bin>.ek, see sw/game_c_ek.cfg) follows the game directly; the size in the
-directory counts only the game, so after loading it the cartridge port points at the extra data.
+-z packs every game and its extra data with tools/lz.py (directory flags bit1; the boot ROM unpacks while loading).
+
+Layout: 16-byte header ("K65C", game count, version 1), 16 directory entries of 32 bytes
+(name 20 bytes, offset 3, size 2, load address 2, min players, max players, flags, icon, 0), games from $0400.
+A game's extra data (<game.bin>.ek, see sw/game_c_ek.cfg) follows the game directly, as a block
+[mode (0 raw, 1 packed), size lo, size hi] + data; the size in the directory is the game's unpacked size, so
+after loading it the cartridge port points at the extra data (k_ek_yukle -> boot ROM API $FFF3 reads the block).
 The image is padded with $FF to 256 KB (the BRAM cartridge, 64 x 4 KB banks written as
 <out>_00.mem ...; the same bytes go to the QSPI flash).
 """
 import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lz
 
 SIZE = 256 * 1024         # BRAM cartridge: 64 banks of 4 KB
 GAME_MAX = {0x9000: 0x5000, 0x0400: 0x7C00}
 
-def build(games):
+def ek_block(ek, pack=False):
+    """an extra data block as the cartridge holds it: mode (0 raw, 1 packed), size lo, size hi, data"""
+    return bytes([1 if pack else 0]) + len(ek).to_bytes(2, "little") + (lz.pack(ek) if pack else ek)
+
+def build(games, pack=False):
     img = bytearray(b"\xff" * SIZE)
     img[0:16] = b"K65C" + bytes([len(games), 1]) + bytes(10)
-    off = 0x200
+    off = 0x400            # after the header and 16 directory entries (16 + 16 * 32 = 528 bytes)
     for i, (name, pmin, pmax, data, flags, icon, load, ek) in enumerate(games):
         if load not in GAME_MAX:
             sys.exit(f"mkcart: {name}: load address {load:04X} is not 9000 or 0400")
         if len(data) > GAME_MAX[load]:
             sys.exit(f"mkcart: {name} is {len(data)} bytes, more than {GAME_MAX[load]}")
-        if off + len(data) + len(ek) > SIZE:
+        flags |= 2 if pack else 0
+        body = lz.pack(data) if pack else data
+        if ek:
+            ek = ek_block(ek, pack)
+        if off + len(body) + len(ek) > SIZE:
             sys.exit("mkcart: the cartridge is full")
         e = 16 + 32 * i
         img[e:e + 32] = (name.upper().encode("ascii")[:20].ljust(20, b"\0") + off.to_bytes(3, "little")
                          + len(data).to_bytes(2, "little") + load.to_bytes(2, "little") + bytes([pmin, pmax, flags, icon, 0]))
-        img[off:off + len(data)] = data
-        img[off + len(data):off + len(data) + len(ek)] = ek
-        off = (off + len(data) + len(ek) + 255) & ~255
+        img[off:off + len(body)] = body
+        img[off + len(body):off + len(body) + len(ek)] = ek
+        off = (off + len(body) + len(ek) + 15) & ~15
     return img
 
 def main():
+    pack = len(sys.argv) > 1 and sys.argv[1] == "-z"
+    if pack:
+        del sys.argv[1]
     if len(sys.argv) < 4:
         sys.exit(__doc__)
     games = []
@@ -50,9 +66,9 @@ def main():
         load = int(rest[1], 16) if len(rest) > 1 else 0x9000
         ek = open(path + ".ek", "rb").read() if os.path.exists(path + ".ek") else b""
         games.append((name.lstrip("*"), int(pmin), int(pmax or pmin), open(path, "rb").read(), flags, icon, load, ek))
-    if len(games) > 8:
-        sys.exit("mkcart: at most 8 games")
-    img = build(games)
+    if len(games) > 16:
+        sys.exit("mkcart: at most 16 games")
+    img = build(games, pack)
     open(sys.argv[1], "wb").write(img)
     with open(sys.argv[2], "w") as f:
         f.write("".join(f"{b:02x}\n" for b in img))

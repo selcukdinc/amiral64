@@ -23,7 +23,7 @@ linelen: .res 1
 hexv:   .res 2
 
         .bss
-dir:    .res 16 + 8 * 32        ; cartridge header + directory
+dir:    .res 16 + 16 * 32       ; cartridge header + directory (16 entries)
 line:   .res 32                 ; monitor input line
 
         .code
@@ -304,12 +304,16 @@ read_dir:                       ; A = source (1 flash, 0 BRAM): header + directo
         sta CART_ADDR_M
         sta CART_ADDR_H
         ldx #0
-@rd:    jsr cart_byte           ; 272 bytes: 256 ...
+@rd:    jsr cart_byte           ; 528 bytes: 256 ...
         sta dir,x
         inx
         bne @rd
-@rd2:   jsr cart_byte           ; ... + 16
+@rd1:   jsr cart_byte           ; ... + 256 ...
         sta dir+256,x
+        inx
+        bne @rd1
+@rd2:   jsr cart_byte           ; ... + 16
+        sta dir+512,x
         inx
         cpx #16
         bne @rd2
@@ -324,7 +328,7 @@ check_dir:
         bne @bad
         lda dir+4
         beq @bad
-        cmp #9
+        cmp #17                 ; at most 16 entries
         bcc @good
 @bad:   jmp no_cart
 @good:  sta ngames
@@ -456,18 +460,30 @@ click:  lda #$80
         ldx #$00
         jmp note
 
-entry_ptr:                      ; ptr = dir + 16 + 32 * cursor (A = index)
-        asl a
-        asl a
-        asl a
-        asl a
-        asl a
+entry_ptr:                      ; ptr = dir + 16 + 32 * A (A = index 0..15; X and Y kept)
+        sta ptr
+        lda #0
+        sta ptr+1
+        .repeat 5
+        asl ptr
+        rol ptr+1
+        .endrepeat
         clc
+        lda ptr
         adc #<(dir + 16)
         sta ptr
-        lda #>(dir + 16)
-        adc #0
+        lda ptr+1
+        adc #>(dir + 16)
         sta ptr+1
+        rts
+
+list_row:                       ; A = entry index -> A = screen row (one row apart from 10 entries on, else two)
+        ldy ngames
+        cpy #10
+        bcs @tight
+        asl a
+@tight: clc
+        adc #8
         rts
 
 draw_list:
@@ -478,9 +494,7 @@ draw_list:
         lda #8
         sta col
         txa
-        asl a
-        clc
-        adc #8
+        jsr list_row
         sta row
         lda #0
         sta tattr
@@ -527,9 +541,7 @@ cursor_pos:
         lda #6
         sta col
         lda cursor
-        asl a
-        clc
-        adc #8
+        jsr list_row
         sta row
         jmp set_vaddr
 draw_cursor:
@@ -581,9 +593,29 @@ load_game:
         lda (ptr),y
         sta dst+1
         sta tmp+1
+        ldy #29
+        lda (ptr),y             ; flags: bit1 = packed (tools/lz.py)
+        sta cursor              ; (the menu is done with it; the unpacker does not use it)
         lda #<msg_load
         ldx #>msg_load
         jsr uart_puts
+        lda cursor
+        and #2
+        beq @raw
+        jsr lz_unpack
+        jmp @done
+@raw:   jsr raw_copy
+@done:  sei
+        lda #0
+        sta PPU_CTRL
+        sta $8111               ; sound channels off
+        jsr hide_sprites
+        jsr clear_screen
+        ldx #$FF
+        txs
+        jmp (tmp)
+
+raw_copy:                       ; cnt bytes from the cartridge to dst
         ldy #0
 @copy:  lda cnt
         ora cnt+1
@@ -598,15 +630,122 @@ load_game:
         dec cnt+1
 @d:     dec cnt
         jmp @copy
-@done:  sei
-        lda #0
-        sta PPU_CTRL
-        sta $8111               ; sound channels off
-        jsr hide_sprites
-        jsr clear_screen
-        ldx #$FF
-        txs
-        jmp (tmp)
+@done:  rts
+
+; Unpacker for tools/lz.py streams read from the cartridge port: dst = where to write, cnt = the unpacked size.
+; Uses only zero page $01-$0B (the loader's and the menu's variables), so a game may call it (API $FFF3).
+lz_len = ptr                    ; literal / match length (16 bit)
+lz_end = cnt                    ; dst + size, then the end test
+lz_mp  = col                    ; match source (16 bit, col + row)
+lz_tok = tattr
+lz_unpack:
+        clc
+        lda dst
+        adc cnt
+        sta lz_end
+        lda dst+1
+        adc cnt+1
+        sta lz_end+1
+        ldy #0
+@token: jsr cart_byte
+        sta lz_tok
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        jsr lz_length           ; literal count
+@lit:   lda lz_len
+        ora lz_len+1
+        beq @litend
+        jsr cart_byte
+        sta (dst),y
+        inc dst
+        bne @l1
+        inc dst+1
+@l1:    lda lz_len
+        bne @l2
+        dec lz_len+1
+@l2:    dec lz_len
+        jmp @lit
+@litend:
+        lda dst
+        cmp lz_end
+        bne @match
+        lda dst+1
+        cmp lz_end+1
+        beq @done               ; all written
+@match: jsr cart_byte           ; offset, then the source = dst - offset
+        sta lz_mp
+        jsr cart_byte
+        sta lz_mp+1
+        sec
+        lda dst
+        sbc lz_mp
+        sta lz_mp
+        lda dst+1
+        sbc lz_mp+1
+        sta lz_mp+1
+        lda lz_tok
+        and #15
+        jsr lz_length
+        clc                     ; + the minimum match of 4
+        lda lz_len
+        adc #4
+        sta lz_len
+        bcc @m1
+        inc lz_len+1
+@m1:
+@mcopy: lda (lz_mp),y
+        sta (dst),y
+        inc lz_mp
+        bne @m2
+        inc lz_mp+1
+@m2:    inc dst
+        bne @m3
+        inc dst+1
+@m3:    lda lz_len
+        bne @m4
+        dec lz_len+1
+@m4:    dec lz_len
+        lda lz_len
+        ora lz_len+1
+        bne @mcopy
+        jmp @token
+@done:  rts
+
+lz_length:                      ; A = length nibble -> lz_len; 15 is followed by extra bytes (255 = more)
+        sta lz_len
+        ldx #0
+        stx lz_len+1
+        cmp #15
+        bne @r
+@e:     jsr cart_byte
+        tax
+        clc
+        adc lz_len
+        sta lz_len
+        bcc @c
+        inc lz_len+1
+@c:     txa
+        cmp #255
+        beq @e
+@r:     rts
+
+; API $FFF3: read an extra data block (mode, size lo, size hi, data; see tools/mkcart.py) from the cartridge
+; port, where it stands right after the game, to A/X = address. Used by k_ek_yukle.
+api_ek_load:
+        sta dst
+        stx dst+1
+        jsr cart_byte
+        pha
+        jsr cart_byte
+        sta cnt
+        jsr cart_byte
+        sta cnt+1
+        pla
+        beq @raw
+        jmp lz_unpack
+@raw:   jmp raw_copy
 
 ; ---------------------------------------------------------------- UART monitor
 uart_putc:
@@ -836,6 +975,7 @@ palette_end:
 
         .segment "API"
         jmp api_load_game       ; $FFF0
+        jmp api_ek_load         ; $FFF3
 
         .segment "VECTORS"
         .word nmi_entry, reset, irq_entry

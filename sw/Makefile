@@ -66,10 +66,17 @@ $(B)/ses_std.o: $(B)/ses_std.s
 $(B)/ksfx.o: lib/ksfx.c lib/konsol.h lib/ses.h $(B)/ses_std.h | $(B)
 	$(CC65) -O -t none -I lib -I $(B) -o $(B)/ksfx.s $<
 	$(CA65) -o $@ $(B)/ksfx.s
-$(B)/ek.o: lib/ek.c lib/konsol.h | $(B)
-	$(CC65) -O -t none -I lib -o $(B)/ek.s $<
-	$(CA65) -o $@ $(B)/ek.s
-$(B)/konsolx.lib: $(B)/bigtext.o $(B)/vunpack.o $(B)/ses.o $(B)/ses_std.o $(B)/ksfx.o $(B)/ek.o
+$(B)/ek.o: lib/ek.s | $(B)
+	$(CA65) -o $@ $<
+$(B)/fadeapply.o: lib/fadeapply.s include/konsol.inc | $(B)
+	$(CA65) -I include -o $@ $<
+# newer parts (docs in lib/<name>.h): palette fades and shake, scrolling camera, metasprites, story text box,
+# high scores and name entry, the pause menu
+NEWLIB = fade kamera msprite kutu rekor durak
+$(addprefix $(B)/,$(addsuffix .o,$(NEWLIB))): $(B)/%.o: lib/%.c lib/%.h lib/konsol.h lib/ses.h | $(B)
+	$(CC65) -O -t none -I lib -o $(B)/$*.s $<
+	$(CA65) -o $@ $(B)/$*.s
+$(B)/konsolx.lib: $(B)/bigtext.o $(B)/vunpack.o $(B)/ses.o $(B)/ses_std.o $(B)/ksfx.o $(B)/ek.o $(B)/fadeapply.o $(addprefix $(B)/,$(addsuffix .o,$(NEWLIB)))
 	rm -f $@; ar65 a $@ $^
 # games bigger than 20 KB load at $0400 instead of $9000 (game_c_low.cfg; the cartridge entry says where)
 LOW_GAMES = tilsim koridor kristal
@@ -98,6 +105,11 @@ $(B)/deneme/muzik.h $(B)/deneme/muzik.s: tests/deneme.ses lib/ortak.ses ../tools
 $(B)/std/muzik.h $(B)/std/muzik.s: lib/ses_std.ses ../tools/sesc.py
 	mkdir -p $(dir $@)
 	$(SESC) $< $(B)/std/muzik.s $(B)/std/muzik.h
+# library test program (tests/libtest.c, section kutuphane of tests/test_sw.py), linked as game_libtest.bin
+$(B)/libtest/main.o: tests/libtest.c lib/konsol.h lib/ses.h lib/fade.h lib/kamera.h lib/msprite.h lib/kutu.h lib/rekor.h lib/durak.h | $(B)
+	mkdir -p $(dir $@)
+	$(CC65) -O -t none -I lib -I $(B) -o $(B)/libtest/main.s $<
+	$(CA65) -o $@ $(B)/libtest/main.s
 $(B)/sesoyna_%.bin: $(B)/sesoyna/main.o $(B)/%/muzik.o $(LIBOBJ) $(B)/konsolx.lib game_c_ek.cfg
 	$(LD65) -C game_c_ek.cfg -o $@ -Ln $(B)/sesoyna_$*.lbl $(LIBOBJ) $< $(B)/$*/muzik.o $(B)/konsolx.lib $(NONELIB)
 SES_NAMES = std deneme $(patsubst games/%/muzik.ses,%,$(wildcard games/*/muzik.ses))
@@ -125,7 +137,7 @@ $(B)/%.bin: $(B)/%.o konsol.cfg
 	$(LD65) -C konsol.cfg -o $@ $<
 .PRECIOUS: $(B)/%/art.h $(B)/%/main.o
 $(B)/cart.mem: $(CART_BINS) ../tools/mkcart.py
-	python3 ../tools/mkcart.py $(B)/cart.bin $@ $(CART_GAMES)
+	python3 ../tools/mkcart.py -z $(B)/cart.bin $@ $(CART_GAMES)
 $(B)/carttest.mem: $(TEST_BINS) ../tools/mkcart.py
 	python3 ../tools/mkcart.py $(B)/carttest.bin $@ $(TEST_GAMES)
 # test image for the flash simulation (tb_flash_boot): game B first
@@ -137,10 +149,20 @@ $(B)/%.mem: $(B)/%.bin
 $(B):
 	mkdir -p $(B)
 
-test: all $(B)/sesoyna_deneme.bin $(B)/sesoyna_std.bin
-	python3 tests/test_sw.py
+# T=a,b runs only those sections of tests/test_sw.py (cpu boot kristal yildiz ... see the "#@" lines there)
+T ?=
+# (a fresh checkout keeps only the .mem images: the .bin files the tests read are made again)
+prep:
+	@for f in cart carttest cart_flash; do [ -f $(B)/$$f.bin ] || rm -f $(B)/$$f.mem; done
+test: prep all $(filter-out $(B)/cart.bin $(B)/carttest.bin $(B)/cart_flash.bin,$(ROMS:.mem=.bin)) $(CART_BINS) $(TEST_BINS) $(B)/sesoyna_deneme.bin $(B)/sesoyna_std.bin $(B)/game_libtest.bin
+	T=$(T) python3 tests/test_sw.py
+
+# quick check: everything builds, the size table, how full the cartridge is (no emulator run)
+hizli: all
+	python3 ../tools/sizes.py
+	python3 ../tools/cartfill.py $(B)/cart.bin
 
 clean:
 	rm -rf $(B)
-.PHONY: all test clean ses-dinle
+.PHONY: all prep test hizli clean ses-dinle
 .SECONDARY:
