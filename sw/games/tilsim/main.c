@@ -487,8 +487,7 @@ static int card_x(u8 i) { return (3 + i * 4 + (hand_n < 8 ? (8 - hand_n) * 2 : 0
 static void hints(void) {
     blank(0, 25, 40, 3);
     text(2, 26, "SHIFT SEC  SPACE OYNA  TAB AT", 0);
-    text(2, 28, "CTRL SIRALA  YUKARI JOKER", 0);
-    text(2, 24, "ASAGI DESTE", 0);
+    text(2, 28, "CTRL SIRALA YUKARI JOKER ASAGI DESTE", 0);
 }
 
 static void draw_all(void) {
