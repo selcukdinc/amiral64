@@ -57,7 +57,7 @@ def shot(k, name):
 
 
 def fitil():
-    k, S = load("fitil")
+    k, S = load("fitil", low=True)
     run(k, 40)
     run(k, 2, [0x08]); run(k, 2)            # 3 players
     run(k, 2, [0x10]); run(k, 20)
@@ -122,7 +122,7 @@ FROM_TESTS = {
     "13_tilsim_harita.png": "tilsim_map.png",
     "14_koridor.png": "koridor_demon.png",
     "17_acilis.png": "launcher_splash_end.png",
-    "18_muzik_kutusu.png": "launcher_muzik_a.png",
+    "18_muzik_kutusu.png": "launcher_muzik_oyun.png",
     "19_kollar.png": "launcher_kol_a.png",
     "20_hakkinda.png": "launcher_hakkinda.png",
     "21_yildiz_baslik.png": "yildiz_title.png",
@@ -134,6 +134,10 @@ FROM_TESTS = {
     "27_tilsim_paket.png": "tilsim_pack.png",
     "28_tilsim_deste.png": "tilsim_deck.png",
     "29_tilsim_kazanc.png": "tilsim_kazanc.png",
+    # TODO: Doruk's pictures (30-33) go here after Doruk is merged
+    "34_altin_baslik.png": "altin_title.png",
+    "35_altin_oyun.png": "altin_1p.png",
+    "36_altin_dukkan.png": "altin_dukkan.png",
 }
 
 
