@@ -870,7 +870,7 @@ static void open_pack(u8 kind) {
             text(2 + i * 13, 18, enh_d2[e], 0);
         }
     }
-    text(3, 24, "SOL SAG GEZ  SHIFT AL  CTRL GEC", 0);
+    text(3, 24, "SOL SAG GEZ  SHIFT AL  TAB GEC", 0);
     k_fade_level(16);
     k_fade_in(6);
     for (;;) {

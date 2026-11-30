@@ -112,15 +112,28 @@ def kristal():
 
 # the README's picture <- the test's screenshot (sw/tests/test_sw.py)
 FROM_TESTS = {
-    "04_yildiz.png": "yildiz_play.png",
-    "06_olimpiyat.png": "olimpiyat_kosu.png",
+    "04_yildiz.png": "yildiz_boss2.png",
+    "06_olimpiyat.png": "olimpiyat_kosu_4.png",
     "08_launcher.png": "launcher_blok.png",
     "09_blok.png": "blok_play.png",
     "10_tilsim_pazar.png": "tilsim_shop.png",
-    "11_tilsim.png": "tilsim_scored.png",
+    "11_tilsim.png": "tilsim_scored_charm.png",
     "12_tilsim_baslik.png": "tilsim_title.png",
     "13_tilsim_harita.png": "tilsim_map.png",
     "14_koridor.png": "koridor_demon.png",
+    "17_acilis.png": "launcher_splash_end.png",
+    "18_muzik_kutusu.png": "launcher_muzik_a.png",
+    "19_kollar.png": "launcher_kol_a.png",
+    "20_hakkinda.png": "launcher_hakkinda.png",
+    "21_yildiz_baslik.png": "yildiz_title.png",
+    "22_yildiz_sonuc.png": "yildiz_sonuc1.png",
+    "23_olimpiyat_baslik.png": "olimpiyat_title.png",
+    "24_olimpiyat_atlama.png": "olimpiyat_atlama_2.png",
+    "25_olimpiyat_podyum.png": "olimpiyat_podyum.png",
+    "26_tilsim_baslangic.png": "tilsim_start.png",
+    "27_tilsim_paket.png": "tilsim_pack.png",
+    "28_tilsim_deste.png": "tilsim_deck.png",
+    "29_tilsim_kazanc.png": "tilsim_kazanc.png",
 }
 
 

@@ -127,32 +127,69 @@ Bu yükleme, kartın gücü kesilene kadar kalır.
 
 ## 5. Açılışta karşına çıkacaklar
 
-### 5.1 Açılış animasyonu (ilk 3–4 saniye)
+### 5.1 Açılış animasyonu (ilk 8 saniye)
 
-Boot ROM, kartuşun ilk kaydı olan **launcher**'ı yükleyip başlatır (yarım saniyeden kısa sürer).
+Boot ROM, kartuşun ilk kaydı olan **launcher**'ı yükleyip başlatır (yarım saniyeden kısa sürer). Launcher kart
+ilk açıldığında bir kez gösteri yapar:
 
-- Siyah ekranda bir halka halinde parıltılar ortaya doğru toplanır, dört notalık bir arpej çalar.
-- Beyaz bir parlamadan sonra büyük, gölgeli **RETRO KONSOL** yazısı belirir, altında
-  **6502 . NEXYS 4 DDR . FPGA** harf harf yazılır. Arka planda mor-mavi bir "aurora" yavaşça dalgalanır.
-- **A** ya da **Start** (klavyede **Space** / **Enter**) animasyonu atlar.
+![Açılış](docs/17_acilis.png)
+
+- Gece denizinde bir fener ışığı karanlığı tarar; ışık dümen ve çapa amblemini ve **AMIRAL 64** harflerini
+  tek tek aydınlatır.
+- Beyaz bir parlamayla birlikte beş kanallı bir fanfar çalar. Altın renkli **AMIRAL OYUN EVI** ve altında
+  **UC KANAL AZDI, BES KANAL!** yazısı harf harf belirir.
+- **A** ya da **Start** (klavyede **Shift** / **Space** / **Enter**) animasyonu atlar. Bir oyundan dönünce açılış
+  tekrar edilmez, doğrudan seçme ekranı gelir.
 - 7-segment göstergede sekiz tane `0` yanar. LED'ler sönüktür. Bunlar normal.
 
-### 5.2 Oyun seçme ekranı
+### 5.2 Ana ekran: dört sekme
+
+Açılıştan sonra ekranın üstünde dört sekme durur: **OYUNLAR**, **MUZIK KUTUSU**, **KOLLAR**, **HAKKINDA**.
+**Select** (klavyede **Tab**) bir sonraki sekmeye geçer; **B** (Ctrl) oyunlar sekmesine döner.
+
+#### OYUNLAR
 
 ![Launcher](docs/08_launcher.png)
 
-- Üst satırda **RETRO KONSOL**, sağda oyunların nereden okunduğu (**BRAM** ya da flash için **FLASH**, 8. bölüm)
-  ve oyun sayısı.
-- Ortada seçili oyunun adı büyük harflerle, altında oyuncu sayısı ve türü, iki satırlık açıklaması.
-- Altta oyun kartları yan yana durur; seçili kartın çerçevesi nabız gibi parlar ve etrafında iki parıltı döner.
-  Seçim değişince şerit yumuşakça kayar, başlık yeniden belirir. Ekranda küçük ışık zerrecikleri yukarı süzülür.
+- Üst satırda **AMIRAL 64**, sağda oyunların nereden okunduğu (**BRAM** ya da flash için **FLASH**, 8. bölüm),
+  kaçıncı oyunda olduğun ve oyun sayısı (`02/07`).
+- Ortada seçili oyunun adı büyük harflerle, altında oyuncu sayısı ve türü, iki satırlık açıklaması ve o oyunun
+  **REKOR**'u (oyunu en çok puanla bitirenin üç harfli adıyla). Yeni eklenen oyunlarda **YENI!** damgası durur.
+- Altta oyunların resimli kartları yan yana durur; seçili kartın çerçevesi parlar. Seçim değişince şerit
+  yumuşakça kayar, başlık yeniden belirir.
 
 **Gezinmek:** sol/sağ (ya da yukarı/aşağı): kartın butonları, klavyede A/D, W/S ya da ok tuşları, NES kolu.
 Her adımda kısa bir ses gelir. **Oynamak:** **A** ya da **Start** (BTNC, Sol Shift, Space, Enter). Ekran kararır,
-`YUKLENIYOR` yazar ve oyun başlar.
+`YUKLENIYOR` yazar ve oyun başlar. Kartuşta en çok 15 oyun durabilir; kartuş sıkıştırıldığı için hepsi sığar.
+
+**Gösteri kipi:** 30 saniye hiçbir tuşa basmazsan ekran gösteriye geçer: önce açılış, sonra her oyunun kartı sırayla
+görünür; üstte `GOSTERI KIPI - BIR TUSA BAS` yazar. Herhangi bir tuş seçme ekranına döndürür.
 
 **Her oyundan geri dönüş:** klavyede **Esc**, kolda **Select + Start** birlikte. Seçme ekranı animasyonsuz
 gelir ve son oynanan oyun seçili durur. Kartın kırmızı **CPU RESET** butonu da aynı yere döner.
+
+#### MUZIK KUTUSU
+
+![Müzik kutusu](docs/18_muzik_kutusu.png)
+
+Konsolun müziklerini ve ses efektlerini dinleten bir liste: açılış fanfarı, menü teması, deniz şarkısı, zafer
+marşı ve efektler (seçim, başlama, yazı tıkı, patlama, toplama, düşme, kazanma, kaybetme, tık). Listede sekiz satır
+görünür, **yukarı/aşağı** gezer, **A** çalar, **B** durdurur. Sağda beş kanalın (**K1**, **K2** kare dalgalar,
+**UC** üçgen, **GU** gürültü, **DA** dalga) o an ne kadar yüksek çaldığını gösteren çubuklar oynar.
+
+#### KOLLAR
+
+![Kollar](docs/19_kollar.png)
+
+Dört kolun ve klavyenin canlı testi: basılan her düğme (yön, A, B, Select, Start) ekranda yanar, klavyede basılan tuş
+kendi adıyla (W A S D, ok tuşları, Shift, Ctrl, Space, Enter, Tab, Backspace) aydınlanır. Kolların ya da
+klavyenin çalışıp çalışmadığını oyuna girmeden buradan anlarsın.
+
+#### HAKKINDA
+
+![Hakkında](docs/20_hakkinda.png)
+
+Konsolun özellikleri (işlemci, bellek, ekran, ses, kollar, kartuş) ve altta kayan bir yazıyla ekibin adı.
 
 **Eski metin menüsü ve UART monitörü:** Açılışta (ya da CPU RESET'e basarken) **Select**'i (Tab) basılı tut: boot
 ROM'un kendi menüsü ve logosu gelir; burada kartuştaki her şey listelenir ve UART monitörü (5.3) çalışır.
@@ -214,43 +251,73 @@ Yukarıdan düşen dört kareli yedi çeşit parçayı 10 x 20'lik kuyuya yerle�
 
 ![Tılsım](docs/11_tilsim.png)
 
-Poker elleriyle oynanan, her koşunun farklı geçtiği bir kart oyunu. Her koşunun dört harfli bir **tohumu**
-var (ör. `GRDT`): aynı tohum aynı kartları, aynı pazarları ve aynı bekçileri getirir. Arkadaşına tohumu söyle,
-aynı koşuyu o da denesin.
+Poker elleriyle oynanan, her koşunun farklı geçtiği bir kart oyunu: **kapıyı seç, eli oyna, altını kazan, pazardan
+alışveriş yap**. Her koşunun dört harfli bir **tohumu** var (ör. `GRDT`): aynı tohum aynı kartları, aynı pazarları ve
+aynı bekçileri getirir. Arkadaşına tohumu söyle, aynı koşuyu o da denesin.
 
 - **Başlık ekranı:** yukarı/aşağı ile satır seç. **DESTE** satırında sol/sağ ile deste:
-  *KLASİK* (52 kart), *KOR* (ATEŞ tılsımıyla başlar), *KISA* (2-3-4 yok, 40 kart: kent ve ful kolay),
+  *KLASİK* (52 kart), *KOR* (ATEŞ jokeriyle başlar), *KISA* (2-3-4 yok, 40 kart: kent ve ful kolay),
   *ALTIN* (+6 altın, faiz sınırı 10), *İKİZ* (yalnız kupa ve maça, ikişer: renk kolay). Her destenin kart
-  arkası farklı renkte. **TOHUM** satırında sol/sağ harf seçer, A/B harfi değiştirir. **BAŞLA** gösterilen
-  tohumla, **YENİ TOHUMLA BAŞLA** rastgele bir tohumla başlatır.
+  arkası farklı renkte. **TOHUM** satırında sol/sağ harf seçer, A harfi bir ileri, B bir geri alır. **BASLA**
+  gösterilen tohumla, **YENI TOHUMLA BASLA** rastgele bir tohumla başlatır.
+
+![Tılsım başlık ve deste](docs/12_tilsim_baslik.png)
+
+- **Başlangıç jokeri:** ilk kapıdan önce üç jokerden birini bedava seçersin (**JOKER SEC**), böylece joker şeridi ilk
+  elde boş kalmaz. KOR destesi bunu atlar, ATEŞ'le başlar.
+
+![Başlangıç jokeri](docs/26_tilsim_baslangic.png)
+
 - **Yol:** 8 durak, her durakta üç kapı: **KÜÇÜK KAPI**, **BÜYÜK KAPI** ve **BEKÇİ**. Bekçinin bir laneti
   vardır (ör. *SESSİZ*: atış yok, *SOLUK*: bir renk çip vermez, *YARIM*: çarpan yarıya iner).
-  Her kapıdan önce **durak haritası** gelir: üç kapının hedefi ve ödülü, bekçinin laneti ve el seviyeleri
+  Her kapıdan önce **kapı seçimi** ekranı gelir: üç kapının hedefi ve ödülü, bekçinin laneti ve **el seviyeleri**
   tablosu. **A** kapıya girer; küçük ve büyük kapıda **B** kapıyı **atlar** ve yazılı **etiketi** verir
   (+10 altın, bir el türüne parşömen, pazarda 3 bedava yenileme, pazarda yarı fiyat, sonraki kapıda +1 el ya
-  da hediye tılsım). Atlanan kapının altını ve pazarı yoktur.
-- **El:** 8 kart dağıtılır (vale, kız ve papazın kendi portreleri var). Sol/sağ ile kartı seç, **A** ile işaretle
-  (en çok 5). **Start** işaretlileri **OYNA**r, **Select** (bırakınca) onları **AT**ar ve yerine yenisini çeker. Her kapıda 4 el ve 3 atış hakkı var.
-  **B** sıralamayı değiştirir (sayıya / renge göre).
+  da hediye joker). Atlanan kapının altını ve pazarı yoktur.
+
+![Tılsım kapı seçimi](docs/13_tilsim_harita.png)
+
+- **El:** solda sabit bir bilgi paneli (**HEDEF**, **SKOR**, kalan **EL** ve **ATIS**, **ALTIN**), sağ üstte
+  **JOKERLER** şeridi, ortada büyük **ÇİP x ÇARPAN** kutuları, altta 8 kart (vale, kız ve papazın kendi portreleri
+  var). Sol/sağ ile kartı seç, **A** ile işaretle (en çok 5). **Start** işaretlileri **OYNA**r, **Select**
+  (bırakınca) onları **AT**ar ve yerine yenisini çeker. Her kapıda 4 el ve 3 atış hakkı var. **B** sıralamayı
+  değiştirir (sayıya / renge göre). **Aşağı** desteyi açar: hangi kartların çekilmeyi beklediğini renk ve sayıya
+  göre bir ızgarada görürsün.
+
+![Tılsım destesi](docs/28_tilsim_deste.png)
+
 - **Puan = ÇİP x ÇARPAN.** Elin türü (yüksek kart, çift, iki çift, üçlü, kent, renk, ful, kare, kent renk)
   bir taban çip ve çarpan verir; elin parçası olan her kart kendi değeri kadar çip ekler (2–10 kendi sayısı,
-  J Q K 10, As 11). Puanlama adım adım gösterilir: kartların üstünde uçuşan sayılar, artan bir "tık" sesi.
-  **A**'yı basılı tutmak hızlandırır.
-- **Tılsımlar** (en çok 5, üst şeritte): çarpan ekleyen, çip ekleyen ya da çarpanı katlayan 24 tılsım var.
-  Bazıları büyür (*FİDAN*: her çiftli elde kalıcı +1 çarpan; *YANKI*: her kapıda x0,5 daha). Puanlamada etki eden
-  tılsımın adı sarı yanar. **Yukarı** ile tılsımlara geçip açıklamalarını okuyabilirsin.
-- **Pazar:** her kapıdan sonra altın kazanırsın (kalan her el +1, her 5 altın için +1 faiz). Pazarda iki tılsım
-  ve bir **parşömen** (bir el türünün seviyesini yükseltir) satılır. **A** al, **Select** yenile (her seferinde
-  pahalanır), **Yukarı** sonra **A** bir tılsımı yarı fiyatına sat, **Start** devam.
+  J Q K 10, As 11). Puanlama adım adım gösterilir: sayılan kartlar yukarı zıplar, üstlerinde sayılar uçuşur, artan
+  bir "tık" sesi çalar. **A**'yı basılı tutmak hızlandırır.
+- **Jokerler** (en çok 5, üst şeritte, 32 çeşit): çarpan ekleyen, çip ekleyen ya da çarpanı katlayan kartlar.
+  Nadir olanların çerçevesi altın renktir. Puanlamada jokerler **soldan sağa** çalışır: etki eden kart sağa sola
+  sallanır, altında ne yaptığı yazar (`+4 CARPAN`, `X2 CARPAN`, `+30 CIP`). Sıra önemlidir: *ILK* yalnız birinci
+  yerde, *SON* yalnız sonuncu yerde çarpar; *KOPYA* sağındaki jokerin etkisini tekrarlar. Bazıları büyür
+  (*FİDAN*: her çiftli elde kalıcı +1 çarpan; *YANKI*: her kapıda biraz daha). **Yukarı** ile jokerlere geçip
+  açıklamalarını okuyabilir, **sol/sağ** ile gezebilirsin.
+- **Kazanç:** kapıyı geçince altın bir döküm ekranında satır satır sayılır (tık sesiyle): **KAPI ODULU**,
+  **KALAN EL** (her biri +1), **FAIZ** (her 5 altın için +1, sınırlı), **JOKER** (para veren jokerler) ve **TOPLAM**.
+
+![Kazanç dökümü](docs/29_tilsim_kazanc.png)
+
+- **Pazar:** her kapıdan sonra açılır. İki joker ve üçüncü yerde bir **paket** ya da bir **kupon** satılır.
+  **A** al, **Select** yenile (her seferinde pahalanır), **Yukarı** sonra **A** bir jokeri yarı fiyatına sat,
+  **Start** devam.
+  - **Parşömen paketi:** üç el türü çıkar, birini seç, o elin seviyesi bir artar.
+  - **Kart paketi:** üç geliştirilmiş kart çıkar, birini seç, kart desteye kalıcı olarak eklenir:
+    **ALTIN** (puanlarken +30 çip ve +1 altın), **CAM** (x2 çarpan, ama dört seferde bir kırılıp desteden gider),
+    **TAŞ** (sayısı ve rengi yok, +50 çip, elde hep sayılır), **ÇELİK** (elinde kalırsa x1,5 çarpan).
+    Geliştirilmiş kartların üst kenarında küçük bir simge durur.
+  - **Kupon:** kalıcı bir iyileştirme: **+1 EL**, **+1 ATIS** ya da **+2 ALTIN** her kapıda.
+  Paketlerde **sol/sağ** gezer, **Shift** seçer, **Tab** (Select) paketi seçmeden geçer.
 
 ![Tılsım pazarı](docs/10_tilsim_pazar.png)
-![Tılsım başlık ve deste](docs/12_tilsim_baslik.png)
-![Tılsım durak haritası](docs/13_tilsim_harita.png)
+![Tılsım paketi](docs/27_tilsim_paket.png)
 
 - 4 elde hedefe ulaşamazsan **TILSIM BOZULDU**: ulaştığın durak, koşunun en iyi eli ve başa dönüş. 8. durağın
   bekçisini geçersen **TILSIM KIRILDI!** ve hedefler katlanarak sonsuz devam eder.
-- Başlık ekranında **A** yeni rastgele bir tohumla başlatır, **Start** gösterilen tohumla. Yön tuşlarıyla
-  tohumun harflerini tek tek değiştirebilirsin.
+- Ekranlar arasında kısa solmalar var; bu yüzden her ekran yeni açılırken ufak bir an kararır.
 
 ### Kristal Ocak (1 oyuncu)
 
@@ -312,12 +379,32 @@ oynar.
 
 ![Yıldız Muhafızı](docs/04_yildiz.png)
 
-Yıldızların arasında sağa doğru uçan bir uzay atıcısı. Daireler dalgalanarak gelir ve ateş eder, oklar hızlı
-ve düz gelir, mayınlar üç isabette patlar.
+Yıldızların arasında sağa doğru uçan bir uzay atıcısı. Dört sektörü temizle, her sektörün sonunda bir
+**boss**'u yen. Başlık ekranında oyunun adı, tuşlar ve **REKOR TABLOSU** durur; **Space / Enter** başlatır ve
+oyunun kısa hikâyesi daktilo gibi yazılır: Ana Gemi dört sektörü işgal etti, son umut sensin.
 
-- Yön tuşları: gemi. **A**: ateş (basılı tutunca seri atar).
-- Üst satır: `PUAN`, `DALGA`, `GEMI` (can). Puan arttıkça dalga ilerler ve düşmanlar sıklaşır.
-- Vurulunca gemi bir süre yanıp söner (bu sürede hasar almaz).
+![Yıldız Muhafızı başlık](docs/21_yildiz_baslik.png)
+
+- **Yön tuşları**: gemi. **Shift (A)**: ateş (basılı tutunca seri atar). **Ctrl (B)**: akıllı bomba (ekranı
+  temizler). **Space / Enter**: duraklat.
+- **Sektörler:** *ASTEROİT KUŞAĞI*, *MOR BULUTSU*, *MADEN İSTASYONU* ve *ANA GEMİ*. Her sektörün kendi rengi,
+  arka planı ve müziği var; her biri bir sektör kartıyla açılır ve **dört dalga** düşman sırasından sonra boss'la biter.
+  Dalgalar sıra, V, sütun, yılan, sinüs ve kıskaç dizilişleriyle gelir; sekiz düşman türü var (daireler, oklar,
+  mayınlar, kamikazeler, taretler, kalkanlılar, kayalar...). Bossların sırayla adları *TAŞ DEV*, *HAYALET*,
+  *MADENCİ* ve *ANA GEMİ*: her birinin bir **zayıf noktası**, bir can çubuğu ve iki ya da üç evresi (her evrede
+  yeni bir mermi deseni) var.
+- **Güçlendirmeler** (düşmanlardan düşer): **silah** (tek, çift, üçlü yelpaze, delici lazer), **hız** (iki
+  seviye), **kalkan** (bir vuruşu karşılar), **uydu** (yanında giden en çok iki yardımcı, onlar da ateş eder) ve
+  **akıllı bomba** (en çok 5). Vurulunca gemi bir süre yanıp söner (bu sürede hasar almaz) ve silahın bir seviye düşer.
+- **Zincir:** düşmanları peş peşe vurdukça çarpan artar (`X1` ... `X8`); bir süre hiç vurmazsan sıfırlanır.
+- Üst satır: `PUAN`, `SEKTOR` ve `DALGA`, `GEMI` (can), bomba sayısı, zincir ve silah seviyesi.
+- Her sektörden sonra **SEKTOR TAMAM** ekranı: isabet oranı, toplanan güç, boss süresi ve puan.
+
+![Sektör sonu](docs/22_yildiz_sonuc.png)
+
+- Üç canın var. Hepsi gidince **OYUN BITTI**: iki **devam hakkın** varsa **Shift** o sektörü yeniden başlatır.
+  Dördüncü boss'u yenersen **ZAFER!** ve final yazısı gelir. Puanın ilk üçe girerse **REKOR TABLOSU**'nda üç
+  harfli adını girersin (yukarı/aşağı harf, **Shift** ya da sağ ile sonraki harf, **Ctrl** ya da sol ile geri).
 
 ### Fitil Arenası (2–4 oyuncu)
 
@@ -340,21 +427,42 @@ oyuncu kendi kolunu kullanır; 1. ve 2. oyuncu klavyeyi kullanabilir. Oyuncular 
   turlar (yıldızlar). Maçı kazanan büyük yazıyla ilan edilir.
 - Arena çevresindeki tuğla duvardan hiçbir şekilde çıkılamaz (oyun, sınır hücrelerini her zaman duvar sayar).
 
-### Mahalle Olimpiyatı (1–4 oyuncu, sırayla)
+### Mahalle Olimpiyatı (1–4 oyuncu)
 
 ![Mahalle Olimpiyatı](docs/06_olimpiyat.png)
 
-Oyuncu sayısını seç, sonra üç yarışma sırayla oynanır. Her turda ekranda `OYUNCU n HAZIR: SHIFT` yazar: o oyuncu
-kendi **Shift**'ine (kolda A) basar.
+Mahalle stadında altı yarışma: kırmızı, mavi, yeşil ve sarı atletlerle oynanan bir parti oyunu. Tribünde
+kalabalık, arkada evler, kenarda bayraklar var.
 
-1. **KOSU 100 M**: 3-2-1 geri sayımından sonra **Shift** ve **Ctrl**'e (kolda A ve B) sırayla, olabildiğince hızlı bas. Süre sağ üstte.
-2. **UZUN ATLAMA**: Shift-Ctrl ile koş, kırmızı çizgiye gelmeden **yukarı** ile atla. Çizgiye ne kadar yakın atlarsan o
-   kadar uzağa gidersin; çizgiyi geçersen **FAUL**. İki deneme, iyisi sayılır.
-3. **REFLEKS**: `HAZIR...` yazısından sonra bekle; arka plan kırmızı olup `SIMDI!` yazınca hemen **Shift**'e bas.
-   Erken basmak faul sayılır. Süre milisaniye olarak yazar.
+- **Başlık ekranı:** **sol/sağ** oyuncu sayısı (1–4), **yukarı/aşağı** zorluk (KOLAY, NORMAL, ZOR; yalnız tek
+  oyuncuda geçerli), **Shift** başlatır.
 
-Her yarışmadan sonra puan tablosu gelir (birinci 4, ikinci 3, üçüncü 2, dördüncü 1 puan). Sonunda
-`SAMPIYON: OYUNCU n`.
+![Başlık](docs/23_olimpiyat_baslik.png)
+
+- **Tek oyuncu:** boş şeritleri bilgisayar koşucuları (`RAKIP`) doldurur. 2–4 oyuncuda herkes kendi tuşlarıyla
+  oynar: 1. oyuncu Sol Shift / Sol Ctrl, 2. oyuncu Sağ Shift / Sağ Ctrl, 3. ve 4. oyuncu kendi kolunun A / B'si.
+- **Branş seç:** **HEPSI** altı yarışmayı sırayla oynatır; istersen tek bir yarışma da seçebilirsin.
+  Her yarışma bir kartla açılır (mahalle rekoru ve nasıl oynanacağı), **Shift** başlatır.
+
+1. **KOSU 100 M**: "HAZIRLAN... MARS!" sonrası **Shift** ve **Ctrl**'e (kolda A ve B) sırayla, olabildiğince hızlı
+   bas. Tüm şeritler aynı anda koşar, kamera öndekini izler.
+2. **ENGELLI KOSU**: aynı koşu, ama şeritlerde çitler var: çiti geçmeden hemen önce **yukarı** ile zıpla.
+3. **UZUN ATLAMA**: Shift-Ctrl ile koş, çizgiye gelmeden **yukarı** ile zıpla, sonra **Shift** ile **açı
+   ölçerini** durdur. Çizgiye ne kadar yakın atlarsan ve açı ne kadar iyiyse o kadar uzağa gidersin; çizgiyi
+   geçersen **FAUL**. Rüzgâr her atlayışta değişir: yardım eder ya da engel olur.
+4. **GULLE ATMA**: **A**, **B**, **A**, **B** ile dön, göstergenin tepesine yaklaşınca **yukarı** ile bırak.
+5. **HALTER**: ritme basarak **Shift**'e bas, **sol/sağ** ile halteri dengede tut; denge bozulursa **DENGE KAYBETTIN!**.
+6. **REFLEKS**: `HAZIR...` yazısından sonra bekle; tabanca ateşlenince hemen **Shift**'e bas. Erken basmak faul
+   sayılır. Süre milisaniye olarak yazar.
+
+![Uzun atlama](docs/24_olimpiyat_atlama.png)
+
+- Her yarışmadan sonra sonuç tablosu gelir: birinci 4, ikinci 3, üçüncü 2, dördüncü 1 puan alır. Her yarışmanın
+  **mahalle rekoru** vardır; kırılırsa `YENI REKOR!` yazar (rekorlar kart açıkken saklanır).
+- Sonunda **şampiyon** ve **podyum**: madalyalar, konfeti ve `SAMPIYON` yazısı. Toplam puanın rekor tablosuna
+  girerse üç harfli adını yazarsın.
+
+![Podyum](docs/25_olimpiyat_podyum.png)
 
 ### Koridor 64 (1 oyuncu, birinci şahıs nişancı)
 

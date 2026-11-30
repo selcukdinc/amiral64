@@ -22,11 +22,16 @@ yerine tuşların kendi adları yazar. Bu sayfa hepsini bir arada gösterir.
 
 ## Oyun oyun
 
-### Seçme ekranı (launcher)
+### Ana ekran (launcher)
 | Tuş | İş |
 | --- | --- |
 | Ok tuşları / A D | Oyunlar arasında gez |
-| Enter / Space | Seçili oyunu başlat |
+| Enter / Space / Shift | Seçili oyunu başlat |
+| Tab (Select) | Sonraki sekme: OYUNLAR, MUZIK KUTUSU, KOLLAR, HAKKINDA |
+| Ctrl (B) | Oyunlar sekmesine dön (müzik kutusunda sesi durdurur) |
+| Yukarı / aşağı, Shift (müzik kutusu) | Listede gez, çal |
+| Shift / Start | Açılış animasyonunu atlar |
+| Herhangi bir tuş | Gösteri kipini bitirir |
 
 ### Blok Yağmuru
 | Tuş | İş |
@@ -53,13 +58,17 @@ Kurulum ekranında: yukarı / aşağı oyuncu sayısı, **Space / Enter** başla
 ### Tılsım
 | Tuş | İş |
 | --- | --- |
-| Ok tuşları | Kartlar / satırlar arasında gez |
-| Shift | Kartı seç, satın al, kapıya gir |
-| Ctrl | Elini sırala, kapıyı atla (etiketi al) |
+| Ok tuşları | Kartlar / satırlar / jokerler arasında gez |
+| Shift | Kartı işaretle, satın al, kapıya gir, paketten seç |
+| Ctrl | Elini sırala (sayı / renk), kapıyı atla (etiketi al) |
 | Space | Seçili eli oyna, pazardan devam et |
-| Tab | Seçili kartları at, pazarda yenile |
-| Ok yukarı | Tılsımlar / pazarda sat |
+| Tab | Seçili kartları at (bırakınca), pazarda yenile, paketi seçmeden geç |
+| Ok yukarı | Jokerlere geç (açıklamalarını oku; pazarda sat) |
+| Ok aşağı | Eldeyken desteyi aç (bir tuşla kapanır); jokerlerden ele dön |
+| Shift (basılı) | Puanlamayı hızlandır |
 | Esc | Menüye dön |
+
+Başlık ekranında: yukarı / aşağı satır, sol / sağ deste ve harf, **Shift** harfi bir ileri, **Ctrl** bir geri alır.
 
 ### Kristal Ocak
 | Tuş | İş |
@@ -75,8 +84,12 @@ Kurulum ekranında: yukarı / aşağı oyuncu sayısı, **Space / Enter** başla
 | Tuş | İş |
 | --- | --- |
 | Ok tuşları / W A S D | Gemiyi yönet |
-| Shift | Ateş |
-| Space / Enter | Başlat |
+| Shift | Ateş (basılı tut: seri) |
+| Ctrl | Akıllı bomba |
+| Space / Enter | Başlat, duraklat; sektör sonunda ve devam ekranında devam |
+| Esc | Menüye dön |
+
+Rekor adı girerken: yukarı / aşağı harf, **Shift** ya da sağ ok sonraki harf, **Ctrl** ya da sol ok geri.
 
 ### Koridor 64 (birinci şahıs nişancı)
 | Tuş | İş |
@@ -89,15 +102,21 @@ Kurulum ekranında: yukarı / aşağı oyuncu sayısı, **Space / Enter** başla
 | Space | Duraklat |
 | Esc | Menüye dön |
 
-### Mahalle Olimpiyatı (sırayla 1–4 oyuncu)
-| Yarışma | Tuş |
+### Mahalle Olimpiyatı (1–4 oyuncu)
+| Yer | Tuş |
 | --- | --- |
-| Hazır / devam | Shift |
-| 100 m koşu | **Shift ve Ctrl'e sırayla** hızlı hızlı bas |
-| Uzun atlama | Shift–Ctrl sırayla koş, çizgide **yukarı** ile atla |
-| Refleks | İşaret çıkınca **Shift** |
+| Başlık | Sol / sağ oyuncu sayısı, yukarı / aşağı zorluk (tek oyuncuda), **Shift** başlat |
+| Branş seç | Yukarı / aşağı seç, **Shift** başlat |
+| 100 m ve engelli koşu | **Shift ve Ctrl'e sırayla** hızlı hızlı bas; engelli koşuda çitten önce **yukarı** ile zıpla |
+| Uzun atlama | Shift–Ctrl sırayla koş, çizgiden önce **yukarı** ile atla, **Shift** ile açıyı durdur |
+| Gülle | **Shift, Ctrl, Shift, Ctrl...** ile dön, gösterge tepedeyken **yukarı** ile bırak |
+| Halter | Ritme **Shift**, dengeyi **sol / sağ** ile tut |
+| Refleks | Tabanca ateşlenince **Shift** |
+| Tablo, podyum | **Shift** devam |
 
-Sıra kimdeyse o oyuncunun tuşları geçerli: 1. oyuncu Sol Shift / Sol Ctrl, 2. oyuncu Sağ Shift / Sağ Ctrl.
+Şeritler aynı anda koşulan yarışlarda herkes kendi tuşlarını kullanır: 1. oyuncu Sol Shift / Sol Ctrl, 2. oyuncu Sağ
+Shift / Sağ Ctrl, 3. ve 4. oyuncu kendi kolunun A / B'si. Sırayla oynanan yarışlarda (atlama, gülle, halter,
+refleks) sıra kimdeyse onun tuşları geçerli.
 
 ## Klavyeyle ilgili notlar
 
