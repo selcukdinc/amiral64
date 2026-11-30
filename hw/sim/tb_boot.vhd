@@ -26,7 +26,7 @@ begin
   process
   begin
     wait for 200 ns; wait until rising_edge(clk); rst <= '0';
-    wait until rising_edge(clk) and test_we = '1' for 300 ms;
+    wait until rising_edge(clk) and test_we = '1' for 500 ms;
     wait until rising_edge(clk);
     assert code = x"A1" report "the first game did not start (code " & to_hstring(code) & ")" severity failure;
     report "TEST PASSED (boot ROM -> menu -> game A at " & time'image(now) & ")";

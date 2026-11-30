@@ -43,7 +43,7 @@ Terminalde `amiral64` klasöründe:
 make -C sw
 ```
 
-Bu komut boot ROM'u, launcher'ı, dokuz oyunu ve kartuşu (256 KB) derler. Bitince `sw/build/` klasöründe
+Bu komut boot ROM'u, launcher'ı, dokuz oyunu ve kartuşu (384 KB) derler. Bitince `sw/build/` klasöründe
 `boot.mem`, `cart_00.mem` … `cart_1f.mem` ve `cart.bin` dosyaları olur. "Warning: 'sprites_data' is defined but never used" gibi
 uyarılar normaldir.
 
@@ -661,7 +661,7 @@ Bu adım isteğe bağlı. Yapılınca kart, bilgisayara bağlı olmadan da açı
 
 Tcl Console'dan aynısı: `program_hw_cfgmem`, ardından `vivadomac_write_flash -offset 0x400000 sw/build/cart.bin`.
 
-Flash'ta geçerli bir kartuş varsa boot ROM onu kullanır, yoksa bitstream'in içindekini (**BRAM**). Flash'taki
+Kartuş 384 KB'ı aşarsa fazlası yalnızca flash'ta durabilir (flash'ta bitstream'den sonra 12 MB boş; yükleme hızı 6,25 MHz SPI ile yaklaşık 780 KB/s). Flash'ta geçerli bir kartuş varsa boot ROM onu kullanır, yoksa bitstream'in içindekini (**BRAM**). Flash'taki
 oyunları değiştirmek için yalnızca 1–3. adımlar yeterlidir.
 
 ---
@@ -702,7 +702,7 @@ Sırayla dene ve her biri için ✓ ya da gördüğün farkı not al:
 | Ekran siyah, UART'ta da bir şey yok | CPU RESET'e bas. Hâlâ yoksa bitstream'in doğru yüklendiğinden emin ol (Messages). Bu, kartta ilk kez denenen bitstream olduğu için bildirilmesi gereken önemli bir bulgudur |
 | Görüntü kaymış, titriyor | Monitörün otomatik ayarını kullan; çözünürlük 640x480 @ 60 Hz |
 | Seçme ekranı yerine boot ROM menüsü geliyor | Açılışta Select (Tab) basılı mı, ya da bir NES kolunda Select takılı mı kalmış? Kartuş eski (launcher'sız) olabilir: `make -C sw` ve yeniden bitstream |
-| Sentez `bram: cannot open cart_20.mem` (ya da `cart_10.mem`) hatasıyla duruyor | Proje, kartuş 256 KB'a (64 blok) büyümeden önce oluşturulmuş: içinde yalnızca `cart_00…1f.mem` (ya da `…0f`) var. `vivado/create_project.tcl`'i yeniden çalıştır (2. bölüm) ya da Tcl Console'da eksik `add_files ../sw/build/cart_NN.mem` satırlarını (`cart_3f.mem`'e kadar) ekle |
+| Sentez `bram: cannot open cart_40.mem` (ya da `cart_20.mem`) hatasıyla duruyor | Proje, kartuş 384 KB'a (96 blok) büyümeden önce oluşturulmuş: içinde yalnızca `cart_00…3f.mem` (ya da daha azı) var. `vivado/create_project.tcl`'i yeniden çalıştır (2. bölüm) ya da Tcl Console'da eksik `add_files ../sw/build/cart_NN.mem` satırlarını (`cart_5f.mem`'e kadar) ekle |
 | Menüde `KARTUS BULUNAMADI` | `make -C sw` çalıştırılmadan bitstream üretilmiş olabilir. `make -C sw`, sonra yeniden Generate Bitstream |
 | Ses yok | Kulaklığı kartın ses jakına tak, sesi biraz aç. Açılış melodisi her resetten sonra çalar |
 | Klavye çalışmıyor, BUSY (sarı) LED yanıp sönüyor | PS/2 hatlarında FPGA'nın pull-up'ları yoksa PIC24 tuşları gönderemez. 20 Kasım'dan önceki bitstream'lerde bu eksikti: VivadoMac'i ve bitstream'i yeniden üret. Klavyeyi **USB HOST** portuna doğrudan tak (hub olmaz) |
@@ -772,7 +772,7 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
   Oyunlar `$9000`'a yüklenir (en çok 20 KB); daha büyükleri (Tılsım, 25 KB) `$0400`'e yüklenir, değişkenleri
   `$9000`'da durur (`sw/game_c_low.cfg`). Kartuş dizinindeki her kayıt kendi yükleme adresini taşır.
   `$02E0-$02FF`: oyunlar arası küçük kayıt alanı (en iyi puanlar, launcher'ın son seçimi).
-- Kartuş: 256 KB (64 x 4 KB blok RAM), dizinde en çok 16 kayıt (launcher + en çok 15 oyun, LZ sıkıştırmalı); ilk kayıt bayrağıyla launcher olabilir. Boot ROM
+- Kartuş: 384 KB (96 x 4 KB blok RAM; flash'ta 12 MB'a kadar yer var, bölüm 8), dizinde en çok 16 kayıt (launcher + en çok 15 oyun, LZ sıkıştırmalı); ilk kayıt bayrağıyla launcher olabilir. Boot ROM
   `$FFF0`'da bir giriş sunar: `A` = dizin sırası ile `JSR $FFF0` o oyunu yükleyip başlatır.
   Register listesi: `sw/include/konsol.inc` ve `hw/` içindeki her bloğun baş açıklaması.
 - PPU: 320x240, VGA 640x480 @ 60 Hz'te 2 kat büyütülmüş; 64x32 karo haritası ve kaydırma; 256 karo; 16x16'lık 64
@@ -801,4 +801,4 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
 | `$8118`, `$8119` | Kare 0, 1 sweep: bit 7 açık, bit 6–4 her n+1 karede, bit 3 periyot aşağı (perde yukarı), bit 2–0 kaydırma |
 | `$811A`–`$811E` | Kanal 0–4 atak/sürdürme: bit 7–4 atak (0 = hemen), bit 3–0 sönümün duracağı ses |
 | `$8120`–`$812F` | Dalga RAM'i: 4 bitlik 32 örnek, önce yüksek yarım bayt |
-- Kaynak kullanımı: yaklaşık 3.000 LUT ve 45 blok RAM (XC7A100T'nin %5'i ve %33'ü).
+- Kaynak kullanımı: yaklaşık 3.000 LUT ve tahminen 115 blok RAM (135'in %85'i: kartuşun 96'sı + CPU RAM'i, oyun RAM'i, boot ROM ve PPU için yaklaşık 19). Sentez raporuyla doğrulanmadı; 128 bank (512 KB) sığmaz.

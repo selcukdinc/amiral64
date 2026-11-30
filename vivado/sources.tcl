@@ -86,6 +86,38 @@ add_files sw/build/cart_3c.mem
 add_files sw/build/cart_3d.mem
 add_files sw/build/cart_3e.mem
 add_files sw/build/cart_3f.mem
+add_files sw/build/cart_40.mem
+add_files sw/build/cart_41.mem
+add_files sw/build/cart_42.mem
+add_files sw/build/cart_43.mem
+add_files sw/build/cart_44.mem
+add_files sw/build/cart_45.mem
+add_files sw/build/cart_46.mem
+add_files sw/build/cart_47.mem
+add_files sw/build/cart_48.mem
+add_files sw/build/cart_49.mem
+add_files sw/build/cart_4a.mem
+add_files sw/build/cart_4b.mem
+add_files sw/build/cart_4c.mem
+add_files sw/build/cart_4d.mem
+add_files sw/build/cart_4e.mem
+add_files sw/build/cart_4f.mem
+add_files sw/build/cart_50.mem
+add_files sw/build/cart_51.mem
+add_files sw/build/cart_52.mem
+add_files sw/build/cart_53.mem
+add_files sw/build/cart_54.mem
+add_files sw/build/cart_55.mem
+add_files sw/build/cart_56.mem
+add_files sw/build/cart_57.mem
+add_files sw/build/cart_58.mem
+add_files sw/build/cart_59.mem
+add_files sw/build/cart_5a.mem
+add_files sw/build/cart_5b.mem
+add_files sw/build/cart_5c.mem
+add_files sw/build/cart_5d.mem
+add_files sw/build/cart_5e.mem
+add_files sw/build/cart_5f.mem
 add_files -fileset constrs_1 constr/nexys4ddr.xdc
 add_files -fileset sim_1 hw/sim/xilinx_prims_sim.vhd
 add_files -fileset sim_1 hw/sim/tb_vga_timing.vhd
@@ -167,4 +199,36 @@ add_files -fileset sim_1 sw/build/carttest_3c.mem
 add_files -fileset sim_1 sw/build/carttest_3d.mem
 add_files -fileset sim_1 sw/build/carttest_3e.mem
 add_files -fileset sim_1 sw/build/carttest_3f.mem
+add_files -fileset sim_1 sw/build/carttest_40.mem
+add_files -fileset sim_1 sw/build/carttest_41.mem
+add_files -fileset sim_1 sw/build/carttest_42.mem
+add_files -fileset sim_1 sw/build/carttest_43.mem
+add_files -fileset sim_1 sw/build/carttest_44.mem
+add_files -fileset sim_1 sw/build/carttest_45.mem
+add_files -fileset sim_1 sw/build/carttest_46.mem
+add_files -fileset sim_1 sw/build/carttest_47.mem
+add_files -fileset sim_1 sw/build/carttest_48.mem
+add_files -fileset sim_1 sw/build/carttest_49.mem
+add_files -fileset sim_1 sw/build/carttest_4a.mem
+add_files -fileset sim_1 sw/build/carttest_4b.mem
+add_files -fileset sim_1 sw/build/carttest_4c.mem
+add_files -fileset sim_1 sw/build/carttest_4d.mem
+add_files -fileset sim_1 sw/build/carttest_4e.mem
+add_files -fileset sim_1 sw/build/carttest_4f.mem
+add_files -fileset sim_1 sw/build/carttest_50.mem
+add_files -fileset sim_1 sw/build/carttest_51.mem
+add_files -fileset sim_1 sw/build/carttest_52.mem
+add_files -fileset sim_1 sw/build/carttest_53.mem
+add_files -fileset sim_1 sw/build/carttest_54.mem
+add_files -fileset sim_1 sw/build/carttest_55.mem
+add_files -fileset sim_1 sw/build/carttest_56.mem
+add_files -fileset sim_1 sw/build/carttest_57.mem
+add_files -fileset sim_1 sw/build/carttest_58.mem
+add_files -fileset sim_1 sw/build/carttest_59.mem
+add_files -fileset sim_1 sw/build/carttest_5a.mem
+add_files -fileset sim_1 sw/build/carttest_5b.mem
+add_files -fileset sim_1 sw/build/carttest_5c.mem
+add_files -fileset sim_1 sw/build/carttest_5d.mem
+add_files -fileset sim_1 sw/build/carttest_5e.mem
+add_files -fileset sim_1 sw/build/carttest_5f.mem
 add_files -fileset sim_1 sw/build/cputest.mem

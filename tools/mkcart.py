@@ -16,14 +16,15 @@ A game's extra data (<game.bin>.ek, see sw/game_c_ek.cfg) follows the game direc
 after loading it the cartridge port points at the extra data (k_ek_yukle -> boot ROM API $FFF3 reads the block).
 A <game.bin>.dat file follows the extra data block untouched (not packed, random access): after k_ek_yukle the cartridge
 port's address is where it starts (the game reads $8710-$8712 to know), see sw/games/doruk and tools/jukebox.py (the launcher's music box).
-The image is padded with $FF to 256 KB (the BRAM cartridge, 64 x 4 KB banks written as
+The image is padded with $FF to 384 KB (the BRAM cartridge, 96 x 4 KB banks written as
 <out>_00.mem ...; the same bytes go to the QSPI flash).
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lz
 
-SIZE = 256 * 1024         # BRAM cartridge: 64 banks of 4 KB
+BANKS = 96                # BRAM cartridge: 96 banks of 4 KB = 384 KB (CART_BANKS in hw/konsol_core.vhd)
+SIZE = BANKS * 4096
 GAME_MAX = {0x9000: 0x5000, 0x0400: 0x7C00}
 
 def ek_block(ek, pack=False):
@@ -79,7 +80,7 @@ def main():
     with open(sys.argv[2], "w") as f:
         f.write("".join(f"{b:02x}\n" for b in img))
     base = sys.argv[2][:-len(".mem")]
-    for n in range(SIZE // 4096):
+    for n in range(BANKS):
         with open(f"{base}_{n:02x}.mem", "w") as f:
             f.write("".join(f"{b:02x}\n" for b in img[n * 4096:(n + 1) * 4096]))
 

@@ -24,7 +24,7 @@ begin
   process
   begin
     wait for 200 ns; wait until rising_edge(clk); rst <= '0';
-    wait until rising_edge(clk) and test_we = '1' and code = x"C0" for 400 ms;
+    wait until rising_edge(clk) and test_we = '1' and code = x"C0" for 1500 ms;
     wait until rising_edge(clk) and test_we = '1' for 50 ms;
     wait until rising_edge(clk);
     assert code = x"C1" report "the C game did not get going (code " & to_hstring(code) & ")" severity failure;
