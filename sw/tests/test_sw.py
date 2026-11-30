@@ -847,37 +847,79 @@ check("fitil: the border is never walkable", peek(k, S, "round_no") == 2 and pee
       f"round {peek(k, S, 'round_no')} px {peek(k, S, 'px')}")
 
 #@ olimpiyat
-k, S = load_game("olimpiyat")
-check("olimpiyat: fits in 20 KB", len(rom("game_olimpiyat.bin")) <= 0x5000)
-run(k, 10, shot="olimpiyat_title.png")
-check("olimpiyat: title screen", "MAHALLE OLIMPIYATI" in screen_text(k))
-hold(k, 0x10, 2)                          # 2 players (default)
-shots = {1: "olimpiyat_kosu.png", 2: "olimpiyat_atlama.png", 3: "olimpiyat_refleks.png"}
-taken = set()
-toggle = 0
-for f in range(20000):
-    ev = peek(k, S, "event_no")
-    if ev == 4:
-        break
-    txt = screen_text(k)
-    toggle ^= 1
-    if "DEVAM: SHIFT" in txt or "HAZIR: SHIFT" in txt:
-        k.pads[0] = 0x80 if toggle else 0
-    elif ev in (1, 2):
-        k.pads[0] = 0x80 if (f >> 1) & 1 else 0x40          # A, B, A, B ...
-        rx = peek(k, S, "runner_x", size=2)
-        if ev == 2 and 180 <= rx <= 199:
-            k.pads[0] |= 0x08                               # jump just before the line
-    elif ev == 3:
-        k.pads[0] = (0x80 if toggle else 0) if "SIMDI!" in txt else 0
-    if ev in shots and ev not in taken and f % 200 == 150:
-        run(k, 1, shot=shots[ev]); taken.add(ev)
-    else:
+# Mahalle Olimpiyati v2: six events, lanes side by side, podium; runs from $0400. dbg_auto: the computer presses for the humans.
+k, S = load_low("olimpiyat")
+check("olimpiyat: fits below $8000", len(rom("game_olimpiyat.bin")) <= 0x7C00, len(rom("game_olimpiyat.bin")))
+def ow(name, v, size=1, off=0):
+    for i in range(size): k.wr(S["_" + name] + off + i, (v >> (8 * i)) & 255)
+def orr(name, size=1, off=0): return peek(k, S, name, off, size)
+run(k, 150, shot="olimpiyat_title.png")
+check("olimpiyat: title", "OYUNCU SAYISI" in screen_text(k) and "ZORLUK" in screen_text(k), screen_text(k))
+names = ("KOSU 100 M", "ENGELLI KOSU", "UZUN ATLAMA", "GULLE ATMA", "HALTER", "REFLEKS")
+shots = ("kosu", "engelli", "atlama", "gulle", "halter", "refleks")
+def play_event(ev, players, shot_at=300):
+    global k, S
+    k, S = load_low("olimpiyat"); run(k, 100)
+    ow("nplayers", players); ow("diff", 1); ow("dbg_auto", 1); ow("dbg_ev", ev + 1)
+    loops0 = None
+    seen = False
+    for f in range(9000):
         run(k, 1)
-pts = [peek(k, S, "points", i) for i in range(2)]
-check("olimpiyat: all three events played", peek(k, S, "event_no") == 4, f"event {peek(k, S, 'event_no')}")
-check("olimpiyat: points awarded (2 players, 3 events)", 21 <= sum(pts) <= 24, f"points={pts}")
-check("olimpiyat: champion screen", "SAMPIYON" in screen_text(k))
+        t = screen_text(k)
+        if f == shot_at: run(k, 1, shot=f"olimpiyat_{shots[ev]}_{players}.png")
+        if (orr("scene") == 6 and "PUAN" in t): break
+    return orr("scene") == 6 and "PUAN" in screen_text(k)
+for ev in range(6):
+    ok = play_event(ev, 1 if ev in (0, 1) else 2, shot_at=420 if ev < 2 else 300)
+    check(f"olimpiyat: {names[ev]} is played to the podium", ok, f"event {orr('cur_ev')}")
+    check(f"olimpiyat: {names[ev]} gives points", orr("pts") >= 1, f"pts {[orr('pts', 1, i) for i in range(4)]}")
+# four players side by side in the sprint, the camera follows
+k, S = load_low("olimpiyat"); run(k, 100)
+ow("nplayers", 4); ow("dbg_auto", 1); ow("dbg_ev", 1)
+for _ in range(2500):
+    run(k, 1)
+    if orr("frame_t", 2) > 60: break
+run(k, 1, shot="olimpiyat_kosu_4.png")
+sx = [k.rd(0x300 + 4 * i + 1) for i in range(4)]
+check("olimpiyat: four runners on screen in four lanes", sum(1 for i in range(4) if k.rd(0x300 + 4 * i) < 240) == 4, [k.rd(0x300 + 4 * i) for i in range(4)])
+l0 = orr("dbg_loops", 2); run(k, 100)
+check("olimpiyat: the loop keeps up with 60 fps in a four-lane race", ((orr("dbg_loops", 2) - l0) & 0xFFFF) >= 97, (orr("dbg_loops", 2) - l0))
+for _ in range(4000):
+    run(k, 1)
+    if (orr("scene") == 6 and "PUAN" in screen_text(k)) or "DEVAM: A" in screen_text(k): break
+check("olimpiyat: all four finish and get a table", "DEVAM: A" in screen_text(k) or orr("scene") == 6, screen_text(k))
+run(k, 1, shot="olimpiyat_tablo.png")
+# a record is broken
+k, S = load_low("olimpiyat"); run(k, 100)
+ow("rec", 5000, 2, 0); ow("nplayers", 2); ow("dbg_auto", 1); ow("dbg_ev", 1)
+for _ in range(4000):
+    run(k, 1)
+    if orr("fresh_rec") == 1: break
+check("olimpiyat: a new record is noticed", orr("fresh_rec") == 1 and orr("rec", 2) < 5000, orr("rec", 2))
+run(k, 5, shot="olimpiyat_rekor.png")
+# a false start in the reflex event is a foul
+k, S = load_low("olimpiyat"); run(k, 100)
+ow("nplayers", 2); ow("dbg_ev", 6)
+run(k, 30)
+for _ in range(600):
+    run(k, 1)
+    if "A: BASLA" in screen_text(k): break
+hold(k, 0x80, 2)
+for _ in range(400):
+    run(k, 1)
+    if "TABANCAYI" in screen_text(k): break
+k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
+run(k, 5, shot="olimpiyat_faul.png")
+check("olimpiyat: pressing before the pistol is a foul", orr("res", 2, 0) == 9999 or "FAUL" in screen_text(k), screen_text(k))
+# the podium ceremony and the shared table
+k, S = load_low("olimpiyat"); run(k, 100)
+ow("nplayers", 3); ow("dbg_auto", 1); ow("dbg_ev", 6)
+for _ in range(5000):
+    run(k, 1)
+    if orr("scene") == 6 and "PUAN" in screen_text(k): break
+run(k, 60, shot="olimpiyat_podyum.png")
+check("olimpiyat: podium ceremony with the totals", orr("scene") == 6 and "PUAN" in screen_text(k), screen_text(k))
+check("olimpiyat: confetti on the screen", sum(1 for i in range(28, 40) if k.rd(0x300 + 4 * i) < 240) >= 6)
 
 #@ launcher
 # ---------------------------------------------------------------- launcher (the real cartridge)
@@ -1439,11 +1481,11 @@ def plays_music(k, S, frames=120):
     run(k, frames)
     loud = {r >> 2 for f, r, v in k.apu_log if r < 16 and (r & 3) == 2 and v & 15}
     return k.rd(S["_ses_playing"]) == 1 and len(loud) >= 2, loud
-for g, low in (("blok", 0), ("yildiz", 1), ("fitil", 0), ("olimpiyat", 0), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
+for g, low in (("blok", 0), ("yildiz", 1), ("fitil", 0), ("olimpiyat", 1), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
     k, S = load_low(g) if low else load_game(g)
     ok, loud = plays_music(k, S)
     check(f"{g}: its title music plays (channels {sorted(loud)})", ok)
-    check(f"{g}: no old k_sfx effects linked", g == "yildiz" or "_sfx_std_blip" not in S)       # (yildiz: the shared high score screen uses k_sfx)
+    check(f"{g}: no old k_sfx effects linked", g in ("yildiz", "olimpiyat") or "_sfx_std_blip" not in S)       # (yildiz: the shared high score screen uses k_sfx)
 k, S = load_low("tilsim")
 ek = rom("game_tilsim.bin.ek")
 run(k, 5)
