@@ -136,16 +136,18 @@ static unsigned char jb_song(unsigned char i, unsigned *addr) {
     *addr = cart_byte(); *addr |= (unsigned)cart_byte() << 8;
     return b;
 }
+static void jb_unpack(void) {                     /* boot ROM API $FFF3: read ek-block from cart port into JB_BUF ($9A00) */
+    __asm__("lda #$00");
+    __asm__("ldx #$9A");
+    __asm__("jsr $FFF3");
+}
 static void jb_load(unsigned char b) {            /* the block into the buffer (the music must be stopped) */
     unsigned long off;
-    unsigned len, k;
-    unsigned char *p = JB_BUF;
     if (b == jb_loaded) return;
     cart_seek(jb_at(4 + 8UL * b));
     off = cart_byte(); off |= (unsigned long)cart_byte() << 8; off |= (unsigned long)cart_byte() << 16;
-    len = cart_byte(); len |= (unsigned)cart_byte() << 8;
     cart_seek(jb_at(off));
-    for (k = 0; k < len; ++k) *p++ = cart_byte();
+    jb_unpack();
     jb_loaded = b;
 }
 

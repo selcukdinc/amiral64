@@ -143,7 +143,7 @@ CART_GAMES = "*AMIRAL 64:1:$(B)/game_launcher.bin:0:0400" "KRISTAL OCAK:1:$(B)/g
 # (tools/jukebox.py; add a game by adding TAG=name here, the launcher shows its songs and reads them from the cartridge)
 JUKEBOX = KRISTAL=kristal BLOK=blok TILSIM=tilsim YILDIZ=yildiz FITIL=fitil OLIMPIYAT=olimpiyat KORIDOR=koridor DORUK=doruk ALTIN=altin
 JUKEBOX_SES = $(foreach t,$(JUKEBOX),games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
-$(B)/game_launcher.bin.dat: $(JUKEBOX_SES) lib/ortak.ses ../tools/jukebox.py ../tools/sesc.py | $(B)
+$(B)/game_launcher.bin.dat: $(JUKEBOX_SES) lib/ortak.ses ../tools/jukebox.py ../tools/sesc.py ../tools/mkcart.py ../tools/lz.py | $(B)
 	python3 ../tools/jukebox.py $@ --base 0x9A00 --max 0x1000 $(foreach t,$(JUKEBOX),$(word 1,$(subst =, ,$(t)))=games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
 CART_BINS = $(B)/game_launcher.bin $(B)/game_kristal.bin $(B)/game_blok.bin $(B)/game_tilsim.bin $(B)/game_yildiz.bin $(B)/game_fitil.bin $(B)/game_olimpiyat.bin $(B)/game_koridor.bin $(B)/game_doruk.bin $(B)/game_altin.bin
 # test cartridge (menu tests, tb_boot): two tiny games that report on SYS_TEST

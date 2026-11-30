@@ -13,13 +13,16 @@ Layout (all numbers little endian):
     0   'J' 'B' nblocks nsongs
     4   nblocks x 8:  offset (3, from the start of this data), length (2), 3 spare
     ..  nsongs x 24:  name (20 bytes, "TAG: SONG", zero padded), block (1), address of the song in the buffer (2), 1 spare
-    ..  the blocks
+    ..  the blocks (each an ek-block: mode, size lo, size hi, LZ-packed data; read by boot ROM API $FFF3)
 A song's block is the one of its game: it holds all of the game's songs, effects and instruments.
 Only songs are listed (not effects). Names are cut at 19 letters (the list is 20 wide).
 """
 import os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mkcart
+
 CA65 = os.environ.get("CA65", "ca65")
 LD65 = os.environ.get("LD65", "ld65")
 
@@ -66,7 +69,7 @@ def main():
             data, addr = build_block(tag.lower(), ses, base, size, tmp)
             if len(data) > size:
                 sys.exit(f"jukebox: {tag}: the music is {len(data)} bytes, the buffer holds {size}")
-            blocks.append(data)
+            blocks.append(mkcart.ek_block(data, pack=True))
             for n in song_names(ses):
                 name = f"{tag}: {n.upper().replace('_', ' ')}"[:19]
                 songs.append((name, bi, addr[n]))
