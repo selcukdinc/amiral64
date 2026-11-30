@@ -1172,6 +1172,7 @@ def tilsim_enter(k):
     """from the stop's map into the gate"""
     for _ in range(300):
         run(k, 1)
+        if "BASLANGIC JOKERI" in screen_text(k): hold(k, 0x80, 2)
         if k.test == 0xE3: break
     run(k, 20)
     hold(k, 0x80, 2)
@@ -1182,6 +1183,8 @@ def tilsim_enter(k):
 hold(k, 0x10, 2)                                    # Start: play the shown seed with the classic deck
 for _ in range(300):
     run(k, 1)
+    if "BASLANGIC JOKERI" in screen_text(k):
+        run(k, 10, shot="tilsim_start.png"); hold(k, 0x80, 2)
     if k.test == 0xE3: break
 run(k, 30, shot="tilsim_map.png")
 check("tilsim: the stop's map shows the gates and the hand levels",
@@ -1190,13 +1193,17 @@ hold(k, 0x80, 2)
 for _ in range(200):
     run(k, 1)
     if k.test == 0xE1: break
-run(k, 40)
+run(k, 40, shot="tilsim_hand.png")
 hand_of = lambda: [k.rd(S["_hand"] + i) for i in range(k.rd(S["_hand_n"]))]
 first = hand_of()
 check("tilsim: 8 cards dealt, sorted by rank", len(first) == 8 and [c & 15 for c in first] == sorted([c & 15 for c in first], reverse=True),
       [hex(c) for c in first])
+hold(k, 0x04, 2); run(k, 30, shot="tilsim_deck.png")                # Down: the deck grid
+check("tilsim: Down shows the deck (the cards still to be drawn)", "DESTE" in screen_text(k) and "KALAN" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 30)
+check("tilsim: any key goes back from the deck to the hand", "CIP" in screen_text(k) and "KALAN" not in screen_text(k), screen_text(k))
 # the same seed deals the same hand
-k2, _ = load_low("tilsim"); run(k2, 70); hold(k2, 0x10, 2); tilsim_enter(k2)
+k2, _ = load_low("tilsim"); run(k2, 120); hold(k2, 0x10, 2); tilsim_enter(k2)
 check("tilsim: the same seed deals the same cards", [k2.rd(S["_hand"] + i) for i in range(8)] == first)
 def best(hand):
     b = (0, 0)
@@ -1208,6 +1215,7 @@ def best(hand):
 score = lambda: peek(k, S, "score", size=4)
 gates = 0
 shop_seen = False
+k.wr(S["_ncharm"], 0)                              # (tilsim_value has no charms: drop the free starting charm)
 for hand_no in range(30):
     v, m = best(hand_of())
     if hand_no and v < 90 and k.rd(S["_discards_left"]):
@@ -1231,6 +1239,12 @@ for hand_no in range(30):
         check("tilsim: a hand scores chips x mult like the rules say", score() - before == v, f"got {score() - before}, want {v}")
     if k.test == 0xE2:
         gates += 1
+        for _ in range(500):                         # the payout tally: wait for the total, then A
+            run(k, 1)
+            if "TOPLAM" in screen_text(k): break
+        run(k, 60, shot="tilsim_kazanc.png")
+        check("tilsim: the payout is tallied line by line", "KAPI ODULU" in screen_text(k) and "TOPLAM" in screen_text(k) and "FAIZ" in screen_text(k), screen_text(k))
+        hold(k, 0x80, 2)
         run(k, 160, shot="tilsim_shop.png")
         if not shop_seen:
             shop_seen = True
@@ -1239,12 +1253,74 @@ for hand_no in range(30):
             hold(k, 0x80, 2); run(k, 10)
             check("tilsim: buying a charm costs gold", k.rd(S["_ncharm"]) == n0 + 1 and k.rd(S["_gold"]) < g0,
                   f"charms {k.rd(S['_ncharm'])} gold {g0}->{k.rd(S['_gold'])}")
+        if gates == 2:
+            # a card pack from the shop: Right Right A on the third place (the offer is forced), take the first card
+            k.wr(S["_offer_type"] + 2, 3); k.wr(S["_sold"] + 2, 0); k.wr(S["_gold"], 40)
+            hold(k, 0x01, 2); hold(k, 0x01, 2); run(k, 4)
+            hold(k, 0x80, 2); run(k, 40, shot="tilsim_pack.png")
+            check("tilsim: a card pack shows three cards to choose from", "DESTEYE EKLENIR" in screen_text(k), screen_text(k))
+            hold(k, 0x80, 2); run(k, 40)
+            xn = k.rd(S["_xn"]); xc = k.rd(S["_xcard"])
+            check("tilsim: the chosen card joins the deck for good", xn == 1 and (xc >> 6 or xc & 15 == 15), f"xn {xn} card {xc:02X}")
+            check("tilsim: back in the shop after the pack", "PAZAR" in screen_text(k), screen_text(k))
+            hold(k, 0x10, 2)
+            tilsim_enter(k)
+            check("tilsim: the deck holds 53 cards with the pack card", k.rd(S["_deck_n"]) == 53 and k.rd(S["_xn"]) == 1, f"deck {k.rd(S['_deck_n'])}")
+            break
         hold(k, 0x10, 2)
-        if gates == 2: break
         tilsim_enter(k)
     run(k, 30)
 check("tilsim: two gates opened by good play", gates == 2, f"gates {gates}")
 
+# the order of the charms matters: a charm that multiplies and one that adds (ILK = 24 multiplies only in first place, ATES = 0 adds 4)
+def one_hand_with(order, shot=None):
+    kk, SS = load_low("tilsim"); run(kk, 120); hold(kk, 0x10, 2)
+    tilsim_enter(kk)
+    for i, c in enumerate(order):
+        kk.wr(SS["_charm"] + i, c); kk.wr(SS["_charm_val"] + i, 0)
+    kk.wr(SS["_ncharm"], len(order))
+    before = peek(kk, SS, "score", size=4)
+    kk.wr(SS["_selmask"], 1)
+    hold(kk, 0x10, 2)
+    kk.pads[0] = 0 if shot else 0x80
+    for _ in range(900):
+        run(kk, 1)
+        if shot and "+4 CARPAN" in screen_text(kk): run(kk, 2, shot=shot); shot = None; kk.pads[0] = 0x80
+        if peek(kk, SS, "score", size=4) > before and "KART SEC" in screen_text(kk): break
+    kk.pads[0] = 0
+    return peek(kk, SS, "score", size=4) - before
+a_, b_ = one_hand_with([24, 0]), one_hand_with([0, 24], shot="tilsim_scored_charm.png")
+check("tilsim: the order of the charms changes the score (first-place multiplier before the adder)", a_ > b_ > 0, f"{a_} vs {b_}")
+# the copy charm (KOPYA = 30) repeats the one on its right: ATES adds +4 mult, so [KOPYA, ATES] beats [ATES] = [ATES, KOPYA]
+c1, c2, c3 = one_hand_with([30, 0]), one_hand_with([0]), one_hand_with([0, 30])
+check("tilsim: the copy charm repeats the charm to its right (and nothing when it is last)", c1 > c2 > 0 and c2 == c3, f"{c1} {c2} {c3}")
+# enhanced cards: one card played (a 10, chips 10 + 5 for the high card, mult 1); the gold one adds 30 chips and a coin, the glass one
+# doubles the mult, the stone one is 50 chips with no rank, the steel one in the hand multiplies by 1.5
+def one_hand_cards(cards, mask=1):
+    kk, SS = load_low("tilsim"); run(kk, 120); hold(kk, 0x10, 2)
+    tilsim_enter(kk)
+    kk.wr(SS["_ncharm"], 0)
+    for i, c in enumerate(cards): kk.wr(SS["_hand"] + i, c)
+    kk.wr(SS["_hand_n"], len(cards)); kk.wr(SS["_selmask"], mask)
+    before = peek(kk, SS, "score", size=4); g0 = kk.rd(SS["_gold"])
+    hold(kk, 0x10, 2)
+    kk.pads[0] = 0x80
+    for _ in range(900):
+        run(kk, 1)
+        if peek(kk, SS, "score", size=4) > before and "KART SEC" in screen_text(kk): break
+    kk.pads[0] = 0
+    return peek(kk, SS, "score", size=4) - before, kk.rd(SS["_gold"]) - g0
+plain, _ = one_hand_cards([0x08, 0x01])
+gold_, dg = one_hand_cards([0x48, 0x01])
+glass, _ = one_hand_cards([0x88, 0x01])
+stone, _ = one_hand_cards([0x0F, 0x01])
+steel, _ = one_hand_cards([0x08, 0xC1], 1)
+check("tilsim: a plain card scores chips x mult", plain == 15, plain)
+check("tilsim: a gold card adds 30 chips and a coin", gold_ == 45 and dg >= 1, f"{gold_} gold {dg}")
+check("tilsim: a glass card doubles the mult", glass == 30, glass)
+check("tilsim: a stone card is 50 chips with no rank", stone == 55, stone)
+check("tilsim: a steel card held in the hand multiplies the mult by 1.5", steel == 22, steel)
+k, S = load_low("tilsim")
 # skipping a gate gives its tag; the short deck has no 2 3 4
 k, S = load_low("tilsim")
 run(k, 70)
@@ -1254,6 +1330,7 @@ check("tilsim: deck chosen on the title", k.rd(S["_deck_kind"]) == 2 and "KISA" 
 hold(k, 0x10, 2)
 for _ in range(300):
     run(k, 1)
+    if "BASLANGIC JOKERI" in screen_text(k): hold(k, 0x80, 2)
     if k.test == 0xE3: break
 run(k, 30)
 kind, arg = k.rd(S["_tag_kind"]), k.rd(S["_tag_arg"])
@@ -1488,9 +1565,9 @@ for g, low in (("blok", 0), ("yildiz", 1), ("fitil", 0), ("olimpiyat", 1), ("kor
     check(f"{g}: no old k_sfx effects linked", g in ("yildiz", "olimpiyat") or "_sfx_std_blip" not in S)       # (yildiz: the shared high score screen uses k_sfx)
 k, S = load_low("tilsim")
 ek = rom("game_tilsim.bin.ek")
-run(k, 5)
-check("tilsim: the music came from the cartridge's extra data to $B000",
-      len(ek) > 1000 and bytes(k.rd(0xB000 + i) for i in range(len(ek))) == ek, f"{len(ek)} bytes")
+run(k, 120)
+check("tilsim: the music came from the cartridge's extra data to $9000",
+      len(ek) > 1000 and bytes(k.rd(0x9000 + i) for i in range(len(ek))) == ek, f"{len(ek)} bytes")
 k = Konsol(rom("boot.bin"), rom("cart.bin"))
 k.apu_log = []
 run(k, 90)
@@ -1505,9 +1582,9 @@ k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
 for _ in range(400):
     run(k, 1)
     if k.test == 0xE0: break
-run(k, 30)
-check("tilsim from the cartridge: extra data read in after loading", k.test == 0xE0
-      and bytes(k.rd(0xB000 + i) for i in range(len(ek))) == ek, f"test {k.test}")
+run(k, 120)
+check("tilsim from the cartridge: extra data (code, pictures, music) read in: the title runs", k.test == 0xE0
+      and "TOHUM" in screen_text(k) and "KADERIN KARTLARI" in screen_text(k), f"test {k.test}")
 # and Kristal Ocak (2nd entry): its pictures, palettes and music come from the extra data too
 ekk = rom("game_kristal.bin.ek")
 k = Konsol(rom("boot.bin"), full)

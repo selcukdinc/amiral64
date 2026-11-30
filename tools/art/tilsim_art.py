@@ -200,4 +200,34 @@ s = Canvas(16, 16); s.poly([(8, 2), (14, 10), (10, 10), (10, 14), (6, 14), (6, 1
 out.append(block("sprite", "arrow", s.text_rows(0, 0, 16, 16)))
 s = Canvas(16, 16); s.line(8, 3, 8, 13, 2); s.line(3, 8, 13, 8, 2); s.disc(8, 8, 1.5, 2)
 out.append(block("sprite", "spark", s.text_rows(0, 0, 16, 16)))
+# charm ("joker") cards: a 4 x 4 tile frame; colour 2 border, 3 inner edge, 1 felt, 4 highlight (the palettes make it
+# plain, gold or glowing; the charm's picture goes in the middle 2 x 2 tiles, drawn with its own palette)
+def jk(name, top=False, bottom=False, left=False, right=False):
+    c = Canvas(8, 8); c.rect(0, 0, 7, 7, 1)
+    if top: c.rect(0, 0, 7, 0, 0); c.rect(0, 1, 7, 2, 2); c.rect(0, 3, 7, 3, 3)
+    if bottom: c.rect(0, 7, 7, 7, 0); c.rect(0, 5, 7, 6, 2); c.rect(0, 4, 7, 4, 3)
+    if left: c.rect(0, 0, 0, 7, 0); c.rect(1, 0, 2, 7, 2); c.rect(3, 0, 3, 7, 3)
+    if right: c.rect(7, 0, 7, 7, 0); c.rect(5, 0, 6, 7, 2); c.rect(4, 0, 4, 7, 3)
+    if top and left: c.set(0, 0, 0); c.set(1, 1, 3)
+    out.append(block("tile", name, c.text_rows(0, 0, 8, 8)))
+jk("jkTL", top=True, left=True); jk("jkT", top=True); jk("jkTR", top=True, right=True)
+jk("jkL", left=True); jk("jkC"); jk("jkR", right=True)
+jk("jkBL", bottom=True, left=True); jk("jkB", bottom=True); jk("jkBR", bottom=True, right=True)
+
+# enhanced cards: a top-border tile with a marker (gold coin, glass gem, steel plate), a plain top-left tile and a rock
+# (the stone card draws the rock over its middle and has no rank or suit)
+def mark(name, fn):
+    c = Canvas(8, 8, 2); edge(c, top=True); fn(c)
+    out.append(block("tile", name, c.text_rows(0, 0, 8, 8)))
+def m_gold(c): c.disc(4, 4.5, 2.6, 8); c.disc(4, 4.5, 1.9, 5); c.rect(4, 3, 4, 6, 8)
+def m_glass(c): c.poly([(4, 2), (7, 4.5), (4, 7.5), (1, 4.5)], 9); c.line(3, 4, 4, 3, 10); c.set(4, 4, 10)
+def m_steel(c): c.rect(1, 2, 6, 6, 3); c.rect(1, 2, 6, 2, 10); c.rect(1, 6, 6, 6, 4); c.set(2, 4, 4); c.set(5, 4, 4)
+mark("mG", m_gold); mark("mC", m_glass); mark("mS", m_steel)
+c = Canvas(8, 8, 2); edge(c, top=True, left=True)
+out.append(block("tile", "eTL", c.text_rows(0, 0, 8, 8)))
+c = Canvas(8, 8, 2)
+for y in range(8):
+    for x in range(8):
+        c.set(x, y, 7 if (x * 3 + y * 5) % 7 < 3 else 3 if (x + y * 2) % 5 == 0 else 4 if (x * 2 + y) % 7 == 0 else 8)
+out.append(block("tile", "stn", c.text_rows(0, 0, 8, 8)))
 open(sys.argv[1], "w").write("\n".join(out))

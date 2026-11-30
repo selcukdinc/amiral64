@@ -92,7 +92,7 @@ LOW_GAMES = tilsim koridor kristal yildiz launcher olimpiyat
 # games whose music goes to the cartridge's extra data (game_c_ek.cfg: read in by k_ek_yukle at $B000)
 EK_GAMES = tilsim kristal yildiz launcher olimpiyat
 # the biggest: the extra data is 16 KB at $9000 and holds code too (game_c_ekc.cfg)
-EKC_GAMES = yildiz olimpiyat
+EKC_GAMES = yildiz olimpiyat tilsim
 GAME_CFG = $(if $(filter $(1),$(EKC_GAMES)),game_c_ekc.cfg,$(if $(filter $(1),$(EK_GAMES)),game_c_ek.cfg,$(if $(filter $(1),$(LOW_GAMES)),game_c_low.cfg,game_c.cfg)))
 # extra assembly parts of a game: sw/games/<name>/*.s
 $(B)/koridor/%.o: games/koridor/%.s | $(B)
