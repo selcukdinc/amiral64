@@ -14,6 +14,8 @@ Layout: 16-byte header ("K65C", game count, version 1), 16 directory entries of 
 A game's extra data (<game.bin>.ek, see sw/game_c_ek.cfg) follows the game directly, as a block
 [mode (0 raw, 1 packed), size lo, size hi] + data; the size in the directory is the game's unpacked size, so
 after loading it the cartridge port points at the extra data (k_ek_yukle -> boot ROM API $FFF3 reads the block).
+A <game.bin>.dat file follows the extra data block untouched (not packed, random access): after k_ek_yukle the cartridge
+port's address is where it starts (the game reads $8710-$8712 to know), see sw/games/doruk and tools/jukebox.py (the launcher's music box).
 The image is padded with $FF to 256 KB (the BRAM cartridge, 64 x 4 KB banks written as
 <out>_00.mem ...; the same bytes go to the QSPI flash).
 """
@@ -32,7 +34,9 @@ def build(games, pack=False):
     img = bytearray(b"\xff" * SIZE)
     img[0:16] = b"K65C" + bytes([len(games), 1]) + bytes(10)
     off = 0x400            # after the header and 16 directory entries (16 + 16 * 32 = 528 bytes)
-    for i, (name, pmin, pmax, data, flags, icon, load, ek) in enumerate(games):
+    for i, g in enumerate(games):
+        name, pmin, pmax, data, flags, icon, load, ek = g[:8]
+        dat = g[8] if len(g) > 8 else b""
         if load not in GAME_MAX:
             sys.exit(f"mkcart: {name}: load address {load:04X} is not 9000 or 0400")
         if len(data) > GAME_MAX[load]:
@@ -41,14 +45,15 @@ def build(games, pack=False):
         body = lz.pack(data) if pack else data
         if ek:
             ek = ek_block(ek, pack)
-        if off + len(body) + len(ek) > SIZE:
+        if off + len(body) + len(ek) + len(dat) > SIZE:
             sys.exit("mkcart: the cartridge is full")
         e = 16 + 32 * i
         img[e:e + 32] = (name.upper().encode("ascii")[:20].ljust(20, b"\0") + off.to_bytes(3, "little")
                          + len(data).to_bytes(2, "little") + load.to_bytes(2, "little") + bytes([pmin, pmax, flags, icon, 0]))
         img[off:off + len(body)] = body
         img[off + len(body):off + len(body) + len(ek)] = ek
-        off = (off + len(body) + len(ek) + 15) & ~15
+        img[off + len(body) + len(ek):off + len(body) + len(ek) + len(dat)] = dat      # data the game reads itself (after its extra data block)
+        off = (off + len(body) + len(ek) + len(dat) + 15) & ~15
     return img
 
 def main():
@@ -65,7 +70,8 @@ def main():
         icon = int(rest[0]) if rest else 0
         load = int(rest[1], 16) if len(rest) > 1 else 0x9000
         ek = open(path + ".ek", "rb").read() if os.path.exists(path + ".ek") else b""
-        games.append((name.lstrip("*"), int(pmin), int(pmax or pmin), open(path, "rb").read(), flags, icon, load, ek))
+        dat = open(path + ".dat", "rb").read() if os.path.exists(path + ".dat") else b""
+        games.append((name.lstrip("*"), int(pmin), int(pmax or pmin), open(path, "rb").read(), flags, icon, load, ek, dat))
     if len(games) > 16:
         sys.exit("mkcart: at most 16 games")
     img = build(games, pack)

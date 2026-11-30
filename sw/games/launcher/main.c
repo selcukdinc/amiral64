@@ -105,6 +105,50 @@ static unsigned char cart_byte(void) {
     return CART_DATA;
 }
 
+/* ---------------------------------------------------------------- the jukebox data (tools/jukebox.py)
+ * Right after the launcher's extra data the cartridge holds the music of every game: a header, a table of blocks
+ * and a table of songs, then the blocks (each is one game's songs and instruments, linked to run at JB_BUF).
+ * k_ek_yukle leaves the cartridge port at its first byte: main() keeps that address. */
+#define JB_BUF ((unsigned char *)0x9A00)          /* RAM the block of the chosen song is read into (4 KB at most) */
+#define JB_NAME 20
+static unsigned char jb_a[3];                      /* the cartridge address of the jukebox data */
+unsigned char jb_n;                                /* songs in the jukebox data (a global: the tests read it) */
+static unsigned char jb_nb, jb_loaded = 255;       /* blocks, the block now in JB_BUF */
+static char jb_name[JB_NAME + 1];
+static void cart_seek(unsigned long a) {
+    CART_ADDR_L = (unsigned char)a; CART_ADDR_M = (unsigned char)(a >> 8); CART_ADDR_H = (unsigned char)(a >> 16);
+}
+static unsigned long jb_at(unsigned long off) {
+    return ((unsigned long)jb_a[2] << 16 | (unsigned)jb_a[1] << 8 | jb_a[0]) + off;
+}
+static void jb_init(void) {
+    jb_n = jb_nb = 0;
+    cart_seek(jb_at(0));
+    if (cart_byte() == 'J' && cart_byte() == 'B') { jb_nb = cart_byte(); jb_n = cart_byte(); }
+}
+/* song i of the jukebox: its name into jb_name; returns its block, *addr its address in the buffer */
+static unsigned char jb_song(unsigned char i, unsigned *addr) {
+    unsigned char k, b;
+    cart_seek(jb_at(4 + 8UL * jb_nb + 24UL * i));
+    for (k = 0; k < JB_NAME; ++k) jb_name[k] = cart_byte();
+    jb_name[JB_NAME] = 0;
+    b = cart_byte();
+    *addr = cart_byte(); *addr |= (unsigned)cart_byte() << 8;
+    return b;
+}
+static void jb_load(unsigned char b) {            /* the block into the buffer (the music must be stopped) */
+    unsigned long off;
+    unsigned len, k;
+    unsigned char *p = JB_BUF;
+    if (b == jb_loaded) return;
+    cart_seek(jb_at(4 + 8UL * b));
+    off = cart_byte(); off |= (unsigned long)cart_byte() << 8; off |= (unsigned long)cart_byte() << 16;
+    len = cart_byte(); len |= (unsigned)cart_byte() << 8;
+    cart_seek(jb_at(off));
+    for (k = 0; k < len; ++k) *p++ = cart_byte();
+    jb_loaded = b;
+}
+
 static void read_directory(void) {
     unsigned char i, k, n;
     CART_ADDR_L = 0; CART_ADDR_M = 0; CART_ADDR_H = 0;   /* CART_SRC stays where the launcher came from */
@@ -473,6 +517,8 @@ static const mb_item_t mb[15] = {
     { "DUSME", (const unsigned char *)SFX_FALL, 2 }, { "KAZANMA", (const unsigned char *)SFX_WIN, 2 },
     { "KAYBETME", (const unsigned char *)SFX_LOSE, 2 }, { "TIK", (const unsigned char *)SFX_TICK, 2 },
 };
+#define MB_OWN 15
+#define MB_TOTAL (MB_OWN + jb_n)                  /* the launcher's own items, then every game's songs */
 static unsigned char mb_sel, mb_now = 255;       /* cursor; the song playing (255 = none) */
 static unsigned char meter[5], meter_shown[5];
 #define METER_X 24
@@ -483,19 +529,27 @@ static void mb_draw_list(void) {
     unsigned char i, r;
     if (mb_sel < mb_top) mb_top = mb_sel;
     if (mb_sel > mb_top + 7) mb_top = mb_sel - 7;
-    for (i = 4; i < 23; ++i) k_fill_tiles(1, i, 22, 1, T_bg1, PAL_BG);
+    for (i = 6; i <= 20; i += 2) k_fill_tiles(1, i, 21, 1, T_bg1, PAL_BG);
     for (i = 0; i < 8; ++i) {
         r = 6 + 2 * i;
         k_tile(1, r, mb_top + i == mb_sel ? '>' : ' ', 1);
-        text(3, r, mb[mb_top + i].name, mb_top + i == mb_now ? 1 : 0);
+        if (mb_top + i < MB_OWN) text(3, r, mb[mb_top + i].name, mb_top + i == mb_now ? 1 : 0);
+        else if (mb_top + i < MB_TOTAL) { unsigned a; jb_song(mb_top + i - MB_OWN, &a); jb_name[19] = 0; text(3, r, jb_name, mb_top + i == mb_now ? 1 : 0); }
     }
-    if (mb_top) k_tile(1, 4, '^', 2);
-    if (mb_top < 7) k_tile(1, 22, 'V', 2);
+    k_tile(1, 4, mb_top ? '^' : T_bg1, mb_top ? 2 : PAL_BG);
+    k_tile(1, 22, mb_top + 8 < MB_TOTAL ? 'V' : T_bg1, mb_top + 8 < MB_TOTAL ? 2 : PAL_BG);
 }
 
 static void mb_play(void) {
-    const mb_item_t *m = &mb[mb_sel];
-    if (m->kind == 0) { ses_muzik(m->data); mb_now = mb_sel; }
+    const mb_item_t *m = &mb[mb_sel < MB_OWN ? mb_sel : 0];
+    if (mb_sel >= MB_OWN) {                       /* a game's song: its block is read from the cartridge first */
+        unsigned a;
+        unsigned char b = jb_song(mb_sel - MB_OWN, &a);
+        ses_dur();
+        jb_load(b);
+        ses_muzik((const unsigned char *)a);
+        mb_now = mb_sel;
+    } else if (m->kind == 0) { ses_muzik(m->data); mb_now = mb_sel; }
     else {
         if (m->kind == 1) ses_efekt(m->data); else k_sfx((unsigned char)(unsigned)m->data);
     }
@@ -522,8 +576,8 @@ static void music_step(void) {
         else meter[ch] = meter[ch] > 2 ? meter[ch] - 2 : 0;
         if (meter[ch] != meter_shown[ch]) draw_meter(ch);
     }
-    if (p & BTN_UP) { mb_sel = mb_sel ? mb_sel - 1 : 14; mb_draw_list(); ses_efekt(sfx_secim); }
-    if (p & BTN_DOWN) { mb_sel = mb_sel < 14 ? mb_sel + 1 : 0; mb_draw_list(); ses_efekt(sfx_secim); }
+    if (p & BTN_UP) { mb_sel = mb_sel ? mb_sel - 1 : MB_TOTAL - 1; mb_draw_list(); ses_efekt(sfx_secim); }
+    if (p & BTN_DOWN) { mb_sel = mb_sel + 1 < MB_TOTAL ? mb_sel + 1 : 0; mb_draw_list(); ses_efekt(sfx_secim); }
     if (p & (BTN_A | BTN_START)) mb_play();
     if (p & BTN_B) { ses_dur(); mb_now = 255; mb_draw_list(); }
 }
@@ -989,6 +1043,7 @@ static void next_game(signed char d) {
 void main(void) {
     unsigned char p, warm, i;
     k_ek_yukle();                  /* the art, icons and music come from the cartridge's extra data */
+    jb_a[0] = CART_ADDR_L; jb_a[1] = CART_ADDR_M; jb_a[2] = CART_ADDR_H;     /* where the jukebox data starts */
     rows_init();
     k_init();
     k_esc_menu = 0;                /* Esc here would only restart the launcher */
@@ -996,6 +1051,7 @@ void main(void) {
     big_init(slots, 10, PAL_TITLE);
     k_seed(0xC0DE);
     read_directory();
+    jb_init();
     warm = WARM[0] == 'K' && WARM[1] == 'W';
     sel = warm && WARM[2] < ngames ? WARM[2] : 0;
     WARM[0] = 0;                   /* a reset button press from here on is a cold start again */

@@ -129,6 +129,9 @@ class Konsol:
             if r == 0x00: return 0x4B
             if r == 0x01: return 1
             if r == 0x02: return self.slow
+            if r == 0x10: return self.cart_addr & 255          # the address registers read back (hw/konsol_core.vhd sys_q)
+            if r == 0x11: return (self.cart_addr >> 8) & 255
+            if r == 0x12: return (self.cart_addr >> 16) & 255
             if r == 0x13:
                 src = self.flash if self.cart_src else self.cart
                 v = src[self.cart_addr] if self.cart_addr < len(src) else 0xFF

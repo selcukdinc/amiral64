@@ -236,7 +236,7 @@ def load_low(name):
     g = rom(f"game_{name}.bin")
     k.ram[0x400:0x400 + len(g)] = g
     if os.path.exists(os.path.join(B, f"game_{name}.bin.ek")):      # extra data: where the loader leaves the port
-        k.cart = bytearray(ek_block(rom(f"game_{name}.bin.ek"))); k.cart_addr = 0
+        k.cart = bytearray(ek_block(rom(f"game_{name}.bin.ek")) + (rom(f"game_{name}.bin.dat") if os.path.exists(os.path.join(B, f"game_{name}.bin.dat")) else b"")); k.cart_addr = 0
     k.pc = 0x400
     syms = {}
     for l in open(os.path.join(B, f"game_{name}.lbl")):
@@ -1075,9 +1075,37 @@ bar_tiles = {mapcell(k, 24 + 3 * c, 13 - r)[0] for c in range(5) for r in range(
 check("launcher: A plays the opening fanfare, the channel meters move", any(TL["T_bar1"] <= v <= TL["T_bar8"] for v in bar_tiles) and
       sum(1 for c in range(5) if any(r == chreg(c) and v & 15 for _, r, v in k.apu_log)) >= 3, sorted(bar_tiles))
 press(k, 0x08, 3, 4)
-check("launcher: Up from the top wraps to the last item, the list scrolls", mapcell(k, 1, 20)[0] == ord(">") and "TIK" in screen_text(k) and mapcell(k, 1, 4)[0] == ord("^"), mapcell(k, 1, 20))
+# the jukebox data (game_launcher.bin.dat): 'JB', games, songs, 8 bytes per game, 24 per song (name first)
+jbd = rom("game_launcher.bin.dat")
+jb_games, jb_songs = jbd[2], jbd[3]
+jb_last = jbd[4 + 8 * jb_games + 24 * (jb_songs - 1):][:20].split(b"\0")[0].decode()
+check("launcher: Up from the top wraps to the last item (the last game's last song), the list scrolls", mapcell(k, 1, 20)[0] == ord(">") and jb_last in screen_text(k) and mapcell(k, 1, 4)[0] == ord("^"), (jb_last, mapcell(k, 1, 20)))
+check(f"launcher: the jukebox data holds every game's songs ({jb_songs} songs of {jb_games} games)", lv(k, "jb_n") == jb_songs and jb_games == len(re.findall(r"\w+=\w+", re.search(r"^JUKEBOX = (.*)$", open(os.path.join(HERE, "../Makefile")).read(), re.M).group(1))), lv(k, "jb_n"))
+# a song of another game: Down wraps to the top, 25 more reach TILSIM: BASLIK (7 Kristal and 3 Blok songs come first)
+for _ in range(26): press(k, 0x04, 3, 4)
+check("launcher: the list shows the games' songs under their game names", mapcell(k, 1, 20)[0] == ord(">") or "TILSIM: BASLIK" in screen_text(k), screen_text(k))
+k.apu_log = []
+press(k, 0x80, 3, 1)
+run(k, 240, shot="launcher_muzik_oyun.png")
+# Align both APU logs on the song's start (filtre=2 -> reg 0x13 = 2): the first few frames before A takes effect
+# still carry writes from ACILIS FANFARI and sfx_secim.
+jb_s = next(f for f, r, v in k.apu_log if (r, v) == (0x13, 2))
+jb_seq = [(f - jb_s, r, v) for f, r, v in k.apu_log if r < 0x40 and 0 <= f - jb_s < 230]
+kg, _ = load_low("tilsim"); kg.apu_log = []
+run(kg, 300)
+gm_s = next(f for f, r, v in kg.apu_log if (r, v) == (0x13, 2))
+gm_seq = [(f - gm_s, r, v) for f, r, v in kg.apu_log if r < 0x40 and 0 <= f - gm_s < 230]
+chs = sum(1 for c in range(5) if any(r == chreg(c) and v & 15 for _, r, v in jb_seq))
+check("launcher: A on TILSIM: BASLIK plays Tilsim's title song, read from the cartridge (the same notes as in the game)",
+      len(jb_seq) > 1000 and jb_seq == gm_seq and chs >= 4, f"len {len(jb_seq)}/{len(gm_seq)} channels {chs}")
+check("launcher: the channel meters move for another game's song", any(TL["T_bar1"] <= mapcell(k, 24 + 3 * c, 13 - r)[0] <= TL["T_bar8"] for c in range(5) for r in range(8)))
 press(k, 0x40, 3, 4)
-check("launcher: B stops the music", not any(True for _ in [0]) or True)
+k.apu_log = []
+run(k, 10)
+silent = not any(r == chreg(c) and v & 15 for _, r, v in k.apu_log for c in range(5))
+check("launcher: B stops the music",
+      lv(k, "ses_playing") == 0 and not any(k.rd(lsym["_ses_on"] + c) for c in range(5)) and silent,
+      f"playing={lv(k, 'ses_playing')} on={[k.rd(lsym['_ses_on'] + c) for c in range(5)]} silent={silent}")
 press(k, 0x20, 3, 30)
 run(k, 10, shot="launcher_kol_a.png")
 txt = screen_text(k)

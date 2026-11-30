@@ -129,6 +129,12 @@ ses-dinle: $(foreach n,$(SES_NAMES),$(B)/sesoyna_$(n).bin)
 
 # Games on the cartridge: NAME:players:binary[:icon[:load address, hex]] ('*' = the launcher, started by the boot ROM)
 CART_GAMES = "*AMIRAL 64:1:$(B)/game_launcher.bin:0:0400" "KRISTAL OCAK:1:$(B)/game_kristal.bin:1:0400" "BLOK YAGMURU:1:$(B)/game_blok.bin:5:0400" "TILSIM:1:$(B)/game_tilsim.bin:6:0400" "YILDIZ MUHAFIZI:1:$(B)/game_yildiz.bin:2:0400" "FITIL ARENASI:2-4:$(B)/game_fitil.bin:3:0400" "MAHALLE OLIMPIYATI:1-4:$(B)/game_olimpiyat.bin:4:0400" "KORIDOR 64:1:$(B)/game_koridor.bin:7:0400" "ALTIN KANCA:1-2:$(B)/game_altin.bin:9:0400"
+# the jukebox: the music of the games for the launcher's MUZIK KUTUSU, one block after the launcher's extra data
+# (tools/jukebox.py; add a game by adding TAG=name here, the launcher shows its songs and reads them from the cartridge)
+JUKEBOX = KRISTAL=kristal BLOK=blok TILSIM=tilsim YILDIZ=yildiz FITIL=fitil OLIMPIYAT=olimpiyat KORIDOR=koridor ALTIN=altin
+JUKEBOX_SES = $(foreach t,$(JUKEBOX),games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
+$(B)/game_launcher.bin.dat: $(JUKEBOX_SES) lib/ortak.ses ../tools/jukebox.py ../tools/sesc.py | $(B)
+	python3 ../tools/jukebox.py $@ --base 0x9A00 --max 0x1000 $(foreach t,$(JUKEBOX),$(word 1,$(subst =, ,$(t)))=games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
 CART_BINS = $(B)/game_launcher.bin $(B)/game_kristal.bin $(B)/game_blok.bin $(B)/game_tilsim.bin $(B)/game_yildiz.bin $(B)/game_fitil.bin $(B)/game_olimpiyat.bin $(B)/game_koridor.bin $(B)/game_altin.bin
 # test cartridge (menu tests, tb_boot): two tiny games that report on SYS_TEST
 TEST_GAMES = "TEST OYUN A:1:$(B)/gametest_A.bin" "TEST OYUN B:2-4:$(B)/gametest_B.bin"
@@ -147,7 +153,7 @@ $(B)/gametest_%.bin: $(B)/gametest_%.o game_asm.cfg
 $(B)/%.bin: $(B)/%.o konsol.cfg
 	$(LD65) -C konsol.cfg -o $@ $<
 .PRECIOUS: $(B)/%/art.h $(B)/%/main.o
-$(B)/cart.mem: $(CART_BINS) ../tools/mkcart.py
+$(B)/cart.mem: $(CART_BINS) $(B)/game_launcher.bin.dat ../tools/mkcart.py
 	python3 ../tools/mkcart.py -z $(B)/cart.bin $@ $(CART_GAMES)
 $(B)/carttest.mem: $(TEST_BINS) ../tools/mkcart.py
 	python3 ../tools/mkcart.py $(B)/carttest.bin $@ $(TEST_GAMES)
@@ -165,7 +171,7 @@ T ?=
 # (a fresh checkout keeps only the .mem images: the .bin files the tests read are made again)
 prep:
 	@for f in cart carttest cart_flash; do [ -f $(B)/$$f.bin ] || rm -f $(B)/$$f.mem; done
-test: prep all $(filter-out $(B)/cart.bin $(B)/carttest.bin $(B)/cart_flash.bin,$(ROMS:.mem=.bin)) $(CART_BINS) $(TEST_BINS) $(B)/sesoyna_deneme.bin $(B)/sesoyna_std.bin $(B)/game_libtest.bin
+test: prep all $(filter-out $(B)/cart.bin $(B)/carttest.bin $(B)/cart_flash.bin,$(ROMS:.mem=.bin)) $(CART_BINS) $(B)/game_launcher.bin.dat $(TEST_BINS) $(B)/sesoyna_deneme.bin $(B)/sesoyna_std.bin $(B)/game_libtest.bin
 	T=$(T) python3 tests/test_sw.py
 
 # quick check: everything builds, the size table, how full the cartridge is (no emulator run)

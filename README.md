@@ -172,10 +172,13 @@ gelir ve son oynanan oyun seçili durur. Kartın kırmızı **CPU RESET** butonu
 
 ![Müzik kutusu](docs/18_muzik_kutusu.png)
 
-Konsolun müziklerini ve ses efektlerini dinleten bir liste: açılış fanfarı, menü teması, deniz şarkısı, zafer
-marşı ve efektler (seçim, başlama, yazı tıkı, patlama, toplama, düşme, kazanma, kaybetme, tık). Listede sekiz satır
-görünür, **yukarı/aşağı** gezer, **A** çalar, **B** durdurur. Sağda beş kanalın (**K1**, **K2** kare dalgalar,
-**UC** üçgen, **GU** gürültü, **DA** dalga) o an ne kadar yüksek çaldığını gösteren çubuklar oynar.
+Konsolun müziklerini dinleten bir liste. Önce launcher'ın kendi parçaları ve ses efektleri gelir (açılış fanfarı,
+menü teması, deniz şarkısı, zafer marşı; seçim, başlama, yazı tıkı, patlama, toplama, düşme, kazanma, kaybetme, tık).
+Sonra **her oyunun şarkıları** oyun adıyla gruplu sıralanır (`KRISTAL: BASLIK`, `TILSIM: PAZAR`, `YILDIZ: BOSS`...).
+Oyunların müziği kartuşta ayrıca durur; bir şarkı seçilince kartuştan okunup çalınır (ilk çalışta bir an sürer).
+Listede sekiz satır görünür, **yukarı/aşağı** gezer (baştan sona ve sondan başa sarar), **A** çalar, **B** durdurur.
+Sağda beş kanalın (**K1**, **K2** kare dalgalar, **UC** üçgen, **GU** gürültü, **DA** dalga) o an ne kadar yüksek
+çaldığını gösteren çubuklar oynar.
 
 #### KOLLAR
 
