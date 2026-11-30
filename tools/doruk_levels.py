@@ -13,6 +13,7 @@ Packed (.dat): 16 x 3 bytes: offset of each level (from the start of the .dat, 0
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lz
 
 ROWS = 14
 # metatile ids (the game's tileset files give each its tiles; ids >= 16 are never solid)
@@ -92,12 +93,29 @@ def art_blocks(path, first_sprite):
     tiles, sprites, _, _ = parse_art(path)
     return bytes(b for t in tiles for b in t), bytes(b for sp in sprites[first_sprite:] for b in sp), bytes(b for sp in sprites[:first_sprite] for b in sp)
 
+def pack_ek(b):
+    """pack a block in the boot ROM $FFF3 format: [mode (0 raw, 1 LZ), size lo, size hi, data]"""
+    if not b:
+        return b""
+    c = lz.pack(b)
+    if len(c) < len(b):
+        return bytes([1]) + len(b).to_bytes(2, "little") + c
+    return bytes([0]) + len(b).to_bytes(2, "little") + b
+
 def pack_all(paths, sprites=None, story=None, art=None, demo=None):
     """header: 24 offsets of 3 bytes (from the start of the .dat): 0-15 the levels, 16 the story pages, 17 the boss and Lale sprites,
-    18 the tile patterns, 19 the resident sprites (from the Kufcuk on), 20 the demo's pad record, 21 Doruk's 14 sprites"""
-    blobs = [pack_level(parse_level(p)) for p in paths]
+    18 the tile patterns, 19 the resident sprites (from the Kufcuk on), 20 the demo's pad record (raw), 21 Doruk's 14 sprites.
+    All blocks except 20 (the streamed demo) are stored as boot ROM $FFF3 ek-blocks (LZ-packed)."""
+    blobs = [pack_ek(pack_level(parse_level(p))) for p in paths]
     tl, sp, hero = art_blocks(art, 14) if art else (b"", b"", b"")
-    extra = [story_bytes(story) if story else b"", sprite_bytes(sprites) if sprites else b"", tl, sp, open(demo, "rb").read() if demo and os.path.exists(demo) else b"\0\0", hero]
+    extra = [
+        pack_ek(story_bytes(story)) if story else b"",
+        pack_ek(sprite_bytes(sprites)) if sprites else b"",
+        pack_ek(tl),
+        pack_ek(sp),
+        open(demo, "rb").read() if demo and os.path.exists(demo) else b"\0\0",
+        pack_ek(hero),
+    ]
     HEAD = 24 * 3
     table = bytearray(HEAD)
     pos = HEAD
@@ -111,13 +129,15 @@ def pack_all(paths, sprites=None, story=None, art=None, demo=None):
 
 def unpack_column(dat, level_off, x):
     """a column back from the packed data (the game's loader does the same on the 6502)"""
-    wlen = int.from_bytes(dat[level_off:level_off + 2], "little")
-    nsp = dat[level_off + 2]
-    offs = level_off + 6 + 3 * nsp
-    p = level_off + int.from_bytes(dat[offs + 2 * x:offs + 2 * x + 2], "little")
+    mode = dat[level_off]
+    size = int.from_bytes(dat[level_off + 1:level_off + 3], "little")
+    lvl = lz.unpack(dat[level_off + 3:], size)[0] if mode else dat[level_off + 3:level_off + 3 + size]
+    nsp = lvl[2]
+    offs = 6 + 3 * nsp
+    p = int.from_bytes(lvl[offs + 2 * x:offs + 2 * x + 2], "little")
     out = []
     while len(out) < ROWS:
-        out += [dat[p + 1]] * dat[p]; p += 2
+        out += [lvl[p + 1]] * lvl[p]; p += 2
     return out
 
 if __name__ == "__main__":

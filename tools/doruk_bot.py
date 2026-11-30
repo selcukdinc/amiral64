@@ -75,6 +75,11 @@ class Bot:
         closing = (v - vb) * sg
         geff = gap - 7 * max(closing, 0)       # where the gap will be once he stops
         swing = self.t % 16 < 2
+        kuf = [e for e in s["enemies"] if e[0] == 3 and e[3] == 0 and abs((e[1] + 8) - (hx + 5)) <= 24]
+        if kuf:
+            kx = kuf[0][1] + 8 - (hx + 5)
+            kdir = BTN_RIGHT if kx > 0 else BTN_LEFT
+            return (kdir | BTN_B) if (self.t & 1) else 0
         toward = BTN_RIGHT if dx > 0 else BTN_LEFT
         if gap <= 14 and swing and geff > 0: mask = toward | BTN_B                 # turn to him (a tap), swing
         elif geff > 9: mask = toward

@@ -48,7 +48,7 @@ $(B)/launcher/tabs.h: games/launcher/tabs.txt ../tools/gfx.py
 $(B)/launcher/main.o: $(B)/launcher/acilis.h $(B)/launcher/tabs.h games/launcher/icons.h lib/kamera.h lib/rekor.h lib/fade.h
 # Doruk'un Yolculugu: levels in games/doruk/levels/*.txt -> game_doruk.bin.dat (the level data the game reads from the cartridge,
 # right after its extra data); art from tools/art/doruk_art.py
-$(B)/game_doruk.bin.dat: $(wildcard games/doruk/levels/*.txt) games/doruk/story.txt games/doruk/boss.txt games/doruk/art.txt games/doruk/demo.bin ../tools/doruk_levels.py ../tools/gfx.py
+$(B)/game_doruk.bin.dat: $(wildcard games/doruk/levels/*.txt) games/doruk/story.txt games/doruk/boss.txt games/doruk/art.txt games/doruk/demo.bin ../tools/doruk_levels.py ../tools/gfx.py ../tools/lz.py
 	python3 ../tools/doruk_levels.py $@ --story games/doruk/story.txt --sprites games/doruk/boss.txt --art games/doruk/art.txt --demo games/doruk/demo.bin $(wildcard games/doruk/levels/*.txt)
 # Doruk keeps no tiles or sprites in its extra data: they are read from the cartridge (.dat) into the video memory
 $(B)/doruk/art.h: games/doruk/art.txt ../tools/gfx.py

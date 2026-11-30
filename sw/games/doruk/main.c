@@ -62,13 +62,15 @@ enum { E_NONE, E_START, E_FLY, E_KUF, E_BELL, E_ZIP, E_SPK, E_CLD, E_SHD, E_HEAR
 #define BANNER_SLOT 48           /* 48-58: the level-end banner letters */
 
 /* ---------------------------------------------------------------- level data from the cartridge */
-static unsigned long dat_base;            /* where the .dat starts on the cartridge */
-static unsigned long lvl_base, lvl_cols;     /* the level's start, and its column offset table */
-unsigned lvl_w;                           /* level width in metatiles */
+#define DAT_BUF ((unsigned char *)0xD300)    /* shared unpack buffer ($D300-$DFFF = 3328 B; EKDATA ends ~$D080, largest block 3072 B) */
+#define ek_load ((void (__fastcall__ *)(void *))0xFFF3)
+static unsigned long dat_base;               /* where the .dat starts on the cartridge */
+static const unsigned char *lvl_cols;        /* the unpacked level's column offset table inside DAT_BUF */
+unsigned lvl_w;                              /* level width in metatiles */
 static unsigned char lvl_nsp, lvl_tileset;
 unsigned lvl_time;
 static unsigned char spawn_x[64], spawn_y[64], spawn_k[64];
-unsigned char colbuf[32 * ROWS];          /* the metatile columns around the camera: column c in slot c & 31 */
+unsigned char colbuf[32 * ROWS];             /* the metatile columns around the camera: column c in slot c & 31 */
 static unsigned col_id[32];
 
 static void cart_seek(unsigned long a) {
@@ -78,21 +80,31 @@ static unsigned char cart_byte(void) {
     while (!(CART_STATUS & 1)) ;
     return CART_DATA;
 }
-static unsigned cart_word(void) { unsigned lo = cart_byte(); return lo | (unsigned)cart_byte() << 8; }
 
 static unsigned long cart_here(void) {
     return (unsigned long)REG24L | (unsigned long)CART_ADDR_M << 8 | (unsigned long)CART_ADDR_H << 16;
 }
 
+/* the .dat's header: 24 offsets of 3 bytes: 0-15 the levels, 16 the story pages, 17 the boss and Lale sprites, 18 the tile patterns,
+ * 19 the resident sprites (the Kufcuk on), 20 the demo's pad record (raw), 21 Doruk's 14 sprites */
+static unsigned long dat_block(unsigned char n) {
+    unsigned long b;
+    cart_seek(dat_base + 3 * (unsigned long)n);
+    b = cart_byte(); b |= (unsigned long)cart_byte() << 8; b |= (unsigned long)cart_byte() << 16;
+    return dat_base + b;
+}
+static void dat_unpack(unsigned char n) {
+    cart_seek(dat_block(n));
+    ek_load(DAT_BUF);
+}
+
 static void load_col(unsigned c) {
     unsigned char *d = colbuf + (c & 31) * ROWS;
     unsigned char n = 0, cnt, v;
-    unsigned off;
-    cart_seek(lvl_cols + ((unsigned long)c << 1));
-    off = cart_word();
-    cart_seek(lvl_base + off);
+    const unsigned char *q = lvl_cols + (c << 1);
+    const unsigned char *p = DAT_BUF + (q[0] | ((unsigned)q[1] << 8));
     while (n < ROWS) {
-        cnt = cart_byte(); v = cart_byte();
+        cnt = *p++; v = *p++;
         while (cnt--) d[n++] = v;
     }
     col_id[c & 31] = c;
@@ -104,44 +116,31 @@ static void ensure_col(unsigned c) {
 
 static void level_open(unsigned char n) {
     unsigned char i;
-    unsigned long off;
-    cart_seek(dat_base + 3 * (unsigned long)n);
-    off = cart_byte(); off |= (unsigned long)cart_byte() << 8; off |= (unsigned long)cart_byte() << 16;
-    lvl_base = dat_base + off;
-    cart_seek(lvl_base);
-    lvl_w = cart_word();
-    lvl_nsp = cart_byte();
-    lvl_time = cart_word();
-    lvl_tileset = cart_byte();
-    for (i = 0; i < lvl_nsp && i < 64; ++i) { spawn_x[i] = cart_byte(); spawn_y[i] = cart_byte(); spawn_k[i] = cart_byte(); }
-    lvl_cols = lvl_base + 6 + 3 * (unsigned long)lvl_nsp;
+    const unsigned char *p = DAT_BUF;
+    dat_unpack(n);
+    lvl_w = p[0] | ((unsigned)p[1] << 8);
+    lvl_nsp = p[2];
+    lvl_time = p[3] | ((unsigned)p[4] << 8);
+    lvl_tileset = p[5];
+    p += 6;
+    for (i = 0; i < lvl_nsp && i < 64; ++i) { spawn_x[i] = *p++; spawn_y[i] = *p++; spawn_k[i] = *p++; }
+    lvl_cols = DAT_BUF + 6 + 3 * (unsigned)lvl_nsp;
     for (i = 0; i < 32; ++i) col_id[i] = 0xFFFF;
 }
 
-/* the .dat's header: 24 offsets of 3 bytes: 0-15 the levels, 16 the story pages, 17 the boss and Lale sprites, 18 the tile patterns,
- * 19 the resident sprites (the Kufcuk on), 20 the demo's pad record */
-static unsigned long dat_block(unsigned char n) {
-    unsigned long b;
-    cart_seek(dat_base + 3 * (unsigned long)n);
-    b = cart_byte(); b |= (unsigned long)cart_byte() << 8; b |= (unsigned long)cart_byte() << 16;
-    return dat_base + b;
-}
-static void cart_to_vram(unsigned long from, unsigned vram, unsigned len) {
-    cart_seek(from);
-    k_vaddr(vram);
-    while (len--) PPU_VDATA = cart_byte();
-}
 static void cart_sprites(unsigned char first, unsigned char n, unsigned char slot) {       /* n 16x16 patterns (the bosses 0-15, Lale 16-17) into the sprite pattern slots */
-    cart_to_vram(dat_block(17) + (unsigned long)first * 128, 0x2000 + (unsigned)slot * 128, (unsigned)n * 128);
+    dat_unpack(17);
+    k_vcopy(0x2000 + (unsigned)slot * 128, DAT_BUF + (unsigned)first * 128, (unsigned)n * 128);
 }
 static char sbuf[200];                    /* the story page being shown */
 static void story_text(unsigned char n) {
-    unsigned long b = dat_block(16);
+    const unsigned char *p;
     unsigned off, i = 0;
-    cart_seek(b + 1 + 2 * (unsigned long)n);
-    off = cart_word();
-    cart_seek(b + off);
-    while (i < 199 && (sbuf[i] = cart_byte())) ++i;
+    dat_unpack(16);
+    p = DAT_BUF + 1 + ((unsigned)n << 1);
+    off = p[0] | ((unsigned)p[1] << 8);
+    p = DAT_BUF + off;
+    while (i < 199 && (sbuf[i] = *p++)) ++i;
     sbuf[i] = 0;
 }
 
@@ -659,9 +658,12 @@ static void world_palettes(void) {
     }
 }
 static void load_art(void) {
-    cart_to_vram(dat_block(18), 96 * 32, TILE_COUNT * 32);
-    cart_to_vram(dat_block(21), 0x2000 + HERO_SLOT * 128, 14 * 128);
-    cart_to_vram(dat_block(19), 0x2000 + 2 * 128, (unsigned)(SPRITE_COUNT - S_kuf_walk0) * 128);
+    dat_unpack(18);
+    k_vcopy(96 * 32, DAT_BUF, TILE_COUNT * 32);
+    dat_unpack(21);
+    k_vcopy(0x2000 + HERO_SLOT * 128, DAT_BUF, 14 * 128);
+    dat_unpack(19);
+    k_vcopy(0x2000 + 2 * 128, DAT_BUF, (unsigned)(SPRITE_COUNT - S_kuf_walk0) * 128);
 }
 
 #pragma rodata-name (pop)
@@ -674,8 +676,8 @@ static void restart_level(void) {
     next_spawn = 0; start_x16 = 0; hammer_t = 0; boss_alive = 0; boss_hp = 0; arena_lock = 0;
     if (scen_world != world) scenery_init();
     world_palettes();
-    level_open((unsigned char)((world - 1) * 4 + stage - 1));
     cart_sprites((world - 1) * 4, 4, BOSS_SLOT);
+    level_open((unsigned char)((world - 1) * 4 + stage - 1));
     kam_init(fill, lvl_w * 2, HUD_ROWS);
     for (i = 0; i < 24; ++i) ensure_col(i);
     kam_ayarla(0);
