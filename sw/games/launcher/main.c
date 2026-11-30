@@ -203,10 +203,10 @@ static unsigned scale(unsigned char r, unsigned char g, unsigned char b) {
 static void animate_bg(void) {
     unsigned char k, ph;
     unsigned col;
-    k_vaddr(0x5000 + PAL_BG * 32 + 2);
-    for (k = 1; k <= 8; ++k) {
+    for (k = 1 + (t & 1); k <= 8; k += 2) {              /* half of the bands a frame: the gradient drifts slowly anyway */
         ph = (unsigned char)(t >> 2) + k * 3;
         col = scale(base_r[k], base_g[k] + (wave[ph & 31] >> 1), base_b[k] + wave[(ph + 11) & 31]);
+        k_vaddr(0x5000 + PAL_BG * 32 + k * 2);
         PPU_VDATA = (unsigned char)col; PPU_VDATA = col >> 8;
     }
     /* colour 9: the twinkle of the star tiles' pixels is not used; backdrop (palette 0 colour 0) = the top
@@ -244,14 +244,14 @@ static void load_menu_set(void) {
 /* ---------------------------------------------------------------- stars (sprites in the gaps between the text rows) */
 #define STARS 20
 static unsigned char star_x[STARS], star_y[STARS];
-static const unsigned char star_gap_y[5] = { 28, 52, 68, 92, 108 };    /* y between the text rows of the menu */
+static const unsigned char star_gap_y[5] = { 28, 52, 68, 84, 100 };    /* y between the text rows of the menu */
 static void stars_init(void) {
     unsigned char i;
     for (i = 0; i < STARS; ++i) { star_x[i] = k_rand(); star_y[i] = star_gap_y[i % 5]; }
 }
 static void stars_step(unsigned char first) {
     unsigned char i, ph;
-    for (i = 0; i < STARS; ++i) {
+    for (i = (unsigned char)(t & 3); i < STARS; i += 4) {          /* a quarter of the stars a frame */
         ph = (unsigned char)(t >> 3) + i * 5;
         k_sprite(first + i, (int)star_x[i] + (star_x[i] > 160 ? 22 : 0) - 8, (int)star_y[i] - 8, (ph & 7) < 4 ? S_star0 : S_star1, PAL_SPR);
     }
@@ -294,6 +294,7 @@ static void repaint_card(unsigned char g) {
     for (i = 0; i < 6; ++i) {
         a = MARGIN + (unsigned)g * CARD_W + i;
         for (j = 0; j < 6; ++j) {
+            if (i > 0 && i < 5 && j > 0 && j < 5) continue;       /* only the frame changes colour */
             tile = card_tile(g, i, j, &pal);
             k_vaddr(0x4000 + ((unsigned)(STRIP_ROW + j) << 7) + ((a & 63) << 1));
             PPU_VDATA = tile; PPU_VDATA = pal;
@@ -320,6 +321,7 @@ static void load_icons(unsigned char g) {
 static unsigned goal_x(void) { return MARGIN * 8 + (unsigned)sel * (CARD_W * 8) + 28; }
 
 /* ---------------------------------------------------------------- the chosen game's text */
+static unsigned char prep;                /* the title's glyphs are still being made, one a frame */
 static char title_buf[21];
 static unsigned char title_cols;
 
@@ -343,23 +345,28 @@ static void print_long(unsigned char x, unsigned char y, unsigned long v, unsign
     k_print(x, y, buf, pal);
 }
 
+static void draw_counter(void) {
+    k_print_num(34, 2, sel + 1, 2, 1);
+}
+
 static void draw_header(void) {
     clear_rows(2, 1);
     text(1, 2, "AMIRAL 64", 2);
     text(28, 2, (CART_SRC & 1) ? "FLASH" : "BRAM", 0);
-    k_print_num(34, 2, sel + 1, 2, 1);
     text(36, 2, "/", 0);
     k_print_num(37, 2, ngames, 2, 1);
+    draw_counter();
 }
 
-static void draw_info(void) {
-    unsigned char g = sel, ic = icon[g], x, slot;
-    char pl[12], nm[4];
+/* the chosen game's text in three pieces (each is some 40k cycles, so a choice spreads them over frames) */
+static void info_a(void) {
+    unsigned char g = sel, ic = icon[g], x;
+    char pl[12];
     title_fade = 0;
     title_palette(0);
     big_reset();
     set_title();
-    draw_title(8);                                   /* slides in from the right (main loop) */
+    clear_rows(4, 2);
     clear_rows(7, 8);
     /* "1 OYUNCU" / "2-4 OYUNCU" . genre */
     x = 0;
@@ -371,29 +378,39 @@ static void draw_info(void) {
     text(x + str_len(pl), 7, " OYUNCU", 1);
     text(x + str_len(pl) + 8, 7, "/", 0);
     text(x + str_len(pl) + 10, 7, genre[ic], 2);
-    center(9, desc1[ic], 0);
-    center(10, desc2[ic], 0);
+}
+
+static void info_b(void) {
+    unsigned char ic = icon[sel], slot;
+    char nm[4];
+    center(9, desc1[ic], 0);                           /* a blank row between the lines of text */
+    center(11, desc2[ic], 0);
     /* the best score and who made it (the shared tables, sw/lib/rekor.h) */
     slot = rekor_slot[ic];
     if (slot != 255 && rekor_gecerli(slot)) {
         rekor_isim(slot, 0, nm);
         nm[3] = 0;
-        text(12, 12, "REKOR", 2);
-        text(18, 12, nm, 3);
-        print_long(22, 12, rekor_puan(slot, 0), 6, 1);
+        text(12, 13, "REKOR", 2);
+        text(18, 13, nm, 3);
+        print_long(22, 13, rekor_puan(slot, 0), 6, 1);
     } else if (slot != 255) {
-        text(12, 12, "REKOR", 2);
-        text(18, 12, "--- ------", 0);
+        text(12, 13, "REKOR", 2);
+        text(18, 13, "--- ------", 0);
     }
-    if (ic >= 8) text(33, 12, "YENI!", 3);
-    text(2, 14, "OKLAR SEC  A OYNA  SELECT SEKME", 0);
+    if (ic >= 8) text(32, 13, "YENI!", 3);
+}
+
+static void draw_info(void) {                    /* everything at once (entering the tab) */
+    info_a();
+    info_b();
+    prep = 1;
 }
 
 static void hud_rows_clear(void) { clear_rows(3, 12); }
 
 /* ---------------------------------------------------------------- tab bar */
-static const char *const tab_name[4] = { "OYUNLAR", "MUZIK KUTUSU", "KOL TESTI", "HAKKINDA" };
-static const unsigned char tab_x[4] = { 0, 8, 21, 31 };
+static const char *const tab_name[4] = { "OYUNLAR", "MUZIK KUTUSU", "KOLLAR", "HAKKINDA" };
+static const unsigned char tab_x[4] = { 1, 9, 22, 30 };       /* every text stays one tile in from the screen edges */
 static void draw_tabbar(void) {
     unsigned char i, n, k;
     clear_rows(0, 2);
@@ -461,12 +478,19 @@ static unsigned char meter[5], meter_shown[5];
 #define METER_X 24
 #define METER_BOTTOM 13
 
+static unsigned char mb_top;                     /* first item shown: 8 are visible, every other row */
 static void mb_draw_list(void) {
-    unsigned char i;
-    for (i = 0; i < 15; ++i) {
-        k_tile(1, 5 + i, i == mb_sel ? '>' : ' ', 1);
-        text(3, 5 + i, mb[i].name, i == mb_now ? 1 : 0);
+    unsigned char i, r;
+    if (mb_sel < mb_top) mb_top = mb_sel;
+    if (mb_sel > mb_top + 7) mb_top = mb_sel - 7;
+    for (i = 4; i < 23; ++i) k_fill_tiles(1, i, 22, 1, T_bg1, PAL_BG);
+    for (i = 0; i < 8; ++i) {
+        r = 6 + 2 * i;
+        k_tile(1, r, mb_top + i == mb_sel ? '>' : ' ', 1);
+        text(3, r, mb[mb_top + i].name, mb_top + i == mb_now ? 1 : 0);
     }
+    if (mb_top) k_tile(1, 4, '^', 2);
+    if (mb_top < 7) k_tile(1, 22, 'V', 2);
 }
 
 static void mb_play(void) {
@@ -516,8 +540,7 @@ static void music_draw(void) {
     text(METER_X, 4, "KANALLAR", 2);
     for (ch = 0; ch < 5; ++ch) { text(METER_X + ch * 3, 14, lab[ch], 0); meter[ch] = 0; draw_meter(ch); }
     mb_draw_list();
-    text(2, 21, "A CAL   B DUR   YUKARI ASAGI SEC", 0);
-    text(2, 22, "5 KANAL: 2 KARE, UCGEN, GURULTU, DALGA", 0);
+    text(4, 22, "A CAL  B DUR  OKLAR SEC", 0);
 }
 
 /* ---------------------------------------------------------------- tab: KOL TESTI */
@@ -577,16 +600,15 @@ static void pad_draw(void) {
         key_shown[i] = key_shown[i + 4] = key_shown[i + 8] = key_shown[i + 12] = 2;
     }
     text(1, 10, "KLAVYE", 2);
-    text(1, 17, "KOL 1: W A S D  SOL SHIFT=A  SOL CTRL=B", 0);
-    text(8, 18, "SPACE=START  TAB=SELECT", 0);
-    text(1, 20, "KOL 2: OKLAR  SAG SHIFT=A  SAG CTRL=B", 0);
-    text(8, 21, "ENTER=START  GERI SILME=SELECT", 0);
+    text(1, 17, "KOL 1: WASD, SOL SHIFT A, SOL CTRL B", 0);
+    text(1, 19, "KOL 2: OKLAR, SAG SHIFT A, SAG CTRL B", 0);
+    text(1, 21, "SPACE VE ENTER: START, TAB: SELECT", 0);
     text(1, 23, "KOL 3 VE 4: NES / SNES KOLLARI", 0);
 }
 
 /* ---------------------------------------------------------------- tab: HAKKINDA */
 static unsigned marquee_x;
-static const char marquee[65] = "AMIRAL 64 * UC KANAL YETMEZDI, BES KANAL! * 4 KOL, TEK KARTUS * ";   /* exactly 64 columns: the loop is seamless */
+static const char marquee[65] = "AMIRAL 64 * UC KANAL AZDI, BES KANAL! * TESEKKURLER *           ";   /* exactly 64 columns: the loop is seamless */
 static void about_draw(void) {
     hud_rows_clear();
     clear_rows(15, 15);
@@ -594,16 +616,13 @@ static void about_draw(void) {
     big_center(3, "AMIRAL 64");
     center(6, "AMIRAL OYUN EVI", 1);
     text(1, 8, "ISLEMCI", 2);  text(10, 8, "6502, 6,25 MHZ", 0);
-    text(1, 9, "BELLEK", 2);   text(10, 9, "64 KB RAM, 256 KB KARTUS", 0);
-    text(1, 10, "EKRAN", 2);   text(10, 10, "320X240, 4096 RENK, 64 SPRITE", 0);
-    text(1, 11, "SES", 2);     text(10, 11, "5 KANAL + DALGA BELLEGI", 0);
-    text(1, 12, "KOLLAR", 2);  text(10, 12, "4 KOL VE KLAVYE", 0);
-    text(1, 13, "KARTUS", 2);  text(10, 13, "SIKISTIRILMIS, 15 OYUN", 0);
-    center(16, "TASARIM, YAZILIM, SANAT VE MUZIK", 0);
-    center(17, "AMIRAL OYUN EVI EKIBI", 1);
-    center(19, "TESTCILERE VE KONSOLUNU SEVEN HERKESE", 0);
-    center(20, "TESEKKURLER", 1);
-    center(22, "SELECT: SEKME DEGISTIR", 0);
+    text(1, 10, "BELLEK", 2);  text(10, 10, "64 KB RAM, 256 KB KARTUS", 0);
+    text(1, 12, "EKRAN", 2);   text(10, 12, "320X240, 4096 RENK, 64 SPRITE", 0);
+    text(1, 14, "SES", 2);     text(10, 14, "5 KANAL + DALGA BELLEGI", 0);
+    text(1, 16, "KOLLAR", 2);  text(10, 16, "4 KOL VE KLAVYE", 0);
+    text(1, 18, "KARTUS", 2);  text(10, 18, "SIKISTIRILMIS, 15 OYUN", 0);
+    center(20, "TASARIM, YAZILIM, SANAT, MUZIK", 0);
+    center(22, "AMIRAL OYUN EVI EKIBI", 1);
     /* the marquee runs on row 27 (its own scroll band) */
     k_vaddr(0x4000 + (27 << 7));
     {
@@ -762,7 +781,7 @@ static unsigned char splash(void) {
     unsigned f = 0, lit = 0, typed = 0;
     unsigned char skipped = 0;
     unsigned char i, n, flashed = 0;
-    static const char slogan[] = "UC KANAL YETMEZDI. BES KANAL!";
+    static const char slogan[] = "UC KANAL AZDI, BES KANAL!";
     static const char word[] = "AMIRAL 64";
     int yend;
     splash_scene();
@@ -800,10 +819,10 @@ static unsigned char splash(void) {
         /* the company, then the slogan typed out */
         if (f >= 340 && f < 352) pal_mix(1, yel_from, yel_full, f - 339, 12);
         if (f == 340) center(12, "AMIRAL OYUN EVI", 1);
-        if (f >= 352 && typed < 29 && !(f & 1)) {
+        if (f >= 352 && typed < sizeof(slogan) - 1 && !(f & 1)) {
             char one[2];
             one[0] = slogan[typed]; one[1] = 0;
-            k_print((40 - 29) / 2 + typed, 14, one, 2);
+            k_print((40 - (sizeof(slogan) - 1)) / 2 + typed, 14, one, 2);       /* 25 letters, centred: ends before the lighthouse */
             if (one[0] != ' ') ses_efekt(sfx_yazi);
             ++typed;
         }
@@ -818,33 +837,34 @@ static unsigned char splash(void) {
 /* ---------------------------------------------------------------- the OYUNLAR tab, frame by frame */
 static unsigned char slide;               /* the title sliding in: tiles still to go */
 unsigned char demo_on;
+unsigned loops;                           /* main loop passes (the tests check that it runs every frame) */
 unsigned idle;                            /* frames since a key */
 static unsigned char music_on;
 
 static unsigned char any_press(void) { return pad_new[0] | pad_new[1] | pad_new[2] | pad_new[3]; }
 
-static void games_hint(void) {
-    clear_rows(14, 1);
-    if (demo_on) center(14, "GOSTERI KIPI  -  BIR TUSA BAS", 1);
-    else text(2, 14, "OKLAR SEC  A OYNA  SELECT SEKME", 0);
+static void banner(unsigned char on) {            /* demo mode: the header row says so, blinking */
+    if (on) { clear_rows(2, 1); center(2, "GOSTERI KIPI - BIR TUSA BAS", 1); }
+    else draw_header();
 }
 
 static void show_game(void) {
     draw_header();
     draw_info();
-    games_hint();
-    slide = 8;
 }
+
+static unsigned char pend;                /* work spread over the next frames after a choice: 1 icons, 2-3 text, 4 hint */
 
 static void choose_game(unsigned char g) {
     unsigned char old = sel;
     if (g == old) return;
     sel = g;
-    load_icons(sel);
     repaint_card(old);
     repaint_card(sel);
-    show_game();
+    prep = 0; slide = 0;
+    draw_counter();
     ses_efekt(sfx_secim);
+    pend = 1;
 }
 
 static unsigned want_x(void) { unsigned g = goal_x(); return g < 160 ? 0 : g - 160; }
@@ -853,19 +873,26 @@ static unsigned want_x(void) { unsigned g = goal_x(); return g < 160 ? 0 : g - 1
 static unsigned char games_frame(void) {
     unsigned char hiz, i, p;
     unsigned want, d;
-    k_wait_frame(); ++t; ++idle;
+    k_wait_frame(); ++t; ++idle; ++loops;
     p = any_press();
     if (p) idle = 0;
+    if (pend) {                                  /* one piece of the work after a choice a frame */
+        if (pend == 1) load_icons(sel);
+        else if (pend == 2) info_a();
+        else if (pend == 3) info_b();
+        else prep = 1;
+        pend = pend == 4 ? 0 : pend + 1;
+    }
     if (bright < 16) ++bright;
     animate_bg();
     animate_sel();
-    if (slide) { draw_title(--slide); }
+    if (prep) { if (!big_prep(title_buf)) { prep = 0; draw_title(0); } }
     else if (title_fade < 8) title_palette(++title_fade);
-    if (slide == 0 && title_fade < 8) title_palette(++title_fade);
     /* the strip glides to the selection: the camera follows a quarter of the distance each frame */
     want = want_x();
     d = want > kam_x ? want - kam_x : kam_x - want;
-    hiz = d > 160 ? 40 : (unsigned char)(d >> 2);
+    hiz = (unsigned char)(d >> 3);
+    if (hiz > 4) hiz = 4;                        /* a new column every other frame at most (a column is some 20k cycles of the ~60k a frame leaves) */
     if (!hiz) hiz = 1;
     kam_takip(goal_x(), hiz);
     kam_uygula();
@@ -921,7 +948,7 @@ static void enter_tab(unsigned char n) {
 }
 
 static void other_tab_frame(void) {
-    k_wait_frame(); ++t; ++idle;
+    k_wait_frame(); ++t; ++idle; ++loops;
     animate_bg();
     if (tab == TAB_ABOUT) { ++marquee_x; k_split(214, marquee_x & 511, 0); k_split2(0, 0, 0); }
     else { k_split(190, (t >> 1) & 511, 0); }
@@ -940,7 +967,7 @@ static void demo(void) {
             choose_game(g);
             for (f = 0; f < 255; ++f) {
                 if (games_frame()) goto out;
-                if (!(t & 31)) { if (t & 32) clear_rows(14, 1); else games_hint(); }
+                if (!(t & 31)) banner(!(t & 32));
             }
         }
     }
