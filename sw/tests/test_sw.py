@@ -659,6 +659,12 @@ def to_home(k, limit=900):
         run(k, 1)
         if k.test == 0xD1: return True
     return False
+def to_launcher(k, limit=300):
+    """until the launcher itself runs (the boot ROM's power-on line comes first), plus a few frames"""
+    for _ in range(limit):
+        run(k, 1)
+        if k.test in (0xD0, 0xD1): break
+    run(k, 15)
 def press(k, mask, hold_frames=3, after=4):
     k.pads[0] = mask; run(k, hold_frames); k.pads[0] = 0; run(k, after)
 # a cold start: the boot ROM's power-on line, then the opening scene with all five channels, then the home screen
@@ -753,7 +759,7 @@ check("launcher: back from a game without the opening, same game chosen",
       k.test == 0xD1 and "DUSEN BLOKLARI" in screen_text(k), screen_text(k))
 # Start skips the opening
 k = Konsol(rom("boot.bin"), full)
-run(k, 50)
+to_launcher(k)
 k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
 check("launcher: Start skips the opening scene", to_home(k, 200), f"test {k.test}")
 # 15 games: the directory limit. The real launcher on a cartridge of 15 test entries with the ten icons
@@ -766,13 +772,13 @@ for i, n in enumerate(nm):
     ents.append((n, 1, 2 if i == 9 else 1, ga, 0, [1, 5, 6, 2, 3, 4, 7, 8, 9, 1, 2, 3, 4, 5, 6][i], 0x9000, b""))
 cart15 = bytes(mk_build(ents, True))
 k = Konsol(rom("boot.bin"), cart15)
-run(k, 40)
+to_launcher(k)
 k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
 check("launcher: 15 games: home screen", to_home(k, 300), f"test {k.test}")
 run(k, 30)
 check("launcher: 15 games: the count is 15", "01/15" in screen_text(k), screen_text(k))
 for g in range(1, 15):
-    press(k, 0x01, 3, 6)
+    press(k, 0x01, 3, 14)
 run(k, 40, shot="launcher_15.png")
 txt = screen_text(k)
 check("launcher: 15 games: Right 14 times reaches the last", "15/15" in txt and lv(k, "sel") == 14, txt)
@@ -782,17 +788,17 @@ txt = screen_text(k)
 check("launcher: 15 games: Right from the last wraps to the first", "01/15" in txt and lv(k, "sel") == 0, txt)
 press(k, 0x02, 3, 40)
 check("launcher: 15 games: Left from the first wraps to the last", "15/15" in screen_text(k) and lv(k, "sel") == 14)
-for g in range(6): press(k, 0x02, 3, 6)
+for g in range(6): press(k, 0x02, 3, 14)
 run(k, 30)
 txt = screen_text(k)
-check("launcher: icon 8 (Doruk's Journey) has its text and the NEW badge", "ZIPLA, MANTARLARI EZ" in txt and "PLATFORM" in txt and "YENI!" in txt, txt)
+check("launcher: icon 9 (Altin Kanca) has its text", "SALLANAN KANCAYLA" in txt and "BECERI" in txt and "YENI!" in txt, txt)
 press(k, 0x02, 3, 20)
 run(k, 30)
 txt = screen_text(k)
-check("launcher: icon 9 (Altin Kanca) has its text", "SALLANAN KANCAYLA" in screen_text(k), screen_text(k))
+check("launcher: icon 8 (Doruk's Journey) has its text and the NEW badge", "ZIPLA, MANTARLARI EZ" in txt and "PLATFORM" in txt and "YENI!" in txt, txt)
 # the demo: 30 seconds without a key replays the opening, then each game's card in turn, a key ends it
 k = Konsol(rom("boot.bin"), full)
-run(k, 50)
+to_launcher(k)
 k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
 to_home(k, 300)
 check("launcher: no demo yet", lv(k, "demo_on") == 0)
