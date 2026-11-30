@@ -1,0 +1,105 @@
+# Altin Kanca: original title, gameplay, shop, stage clear, game over songs and sound effects.
+# 5-channel APU: sq1 lead, sq2 harmony/sfx, tri bass, noi percussion/explosions, wav warm counter-melody.
+include ../../lib/ortak.ses
+
+inst cin_i   v=14 12 9 6 4 2 1 0      d=1
+inst clank   v=12 9 6 3 1 0           p=0 4 -2 2 0          d=0
+inst whoosh  v=10 9 8 6 4 2 0         p=0 -2 -4 -6 -8 -10   d=2
+inst boom    v=15 14 13 11 9 8 6 5 4 3 2 1 0  a=0 1 2 3 4 5 6 7 8
+inst buzz    v=11 10 8 6 4 2 0        p=0 1 -1 1 -1 0       d=0
+inst gem_i   v=13 11 9 7 5 3 2 1 0    a=0 4 7 12            d=1
+
+# Title theme: warm D major mine-town adventure
+song baslik bpm=118 filtre=1
+  sq1: v12 @lead25 ~2,6 L o5 l8 d4 f+ a >d4 c+ <b | a4 f+ d e4. r8 | g4 b >d c+4 <b a | b4 a g f+4 e4
+  sq1:      d4 f+ a >d4 e d | c+4 <b a g4 f+4 | e4 g b a4 g f+ | d2. r4
+  sq2: v6 L o4 @majarp d1 @majarp d1 @majarp g1 @majarp a1 @majarp d1 @minarp b1 @majarp g1 @majarp a2 d2
+  tri: L @bassp o3 d4 a4 d4 a4 | d4 a4 <a4 >e4 | g4 d4 a4 e4 | g4 d4 a4 e4
+  tri:             d4 a4 d4 a4 | <b4 >f+4 <g4 >d4 | e4 <b4 a4 >e4 | d4 <a4 >d4 r4
+  noi: v9 L [@noisek n12,4 @hat n1,8 @snare n5,8 @hat n1,8 @hat n1,8 @snare n5,4]8
+  wav: v8 L @wsine o4 f+1 a1 b1 a1 f+1 d1 g1 f+1
+end
+
+# Gameplay theme: lively G major underground digger groove
+song oyun bpm=132 filtre=1
+  sq1: v11 @pluck L o5 l8 g b >d g f+ e d <b | >c4 <a f+ d4. r8 | e g b >d c <b a g | f+ a >d c <b a g f+
+  sq1:      g b >d g a g f+ d | e g >c <g d g b g | c e g e d f+ a f+ | g2 r2
+  sq2: v6 @lead12 L o4 b2 >d2< | a2 f+2 | g2 e2 | a2 d2 | b2 >d2< | c2 <b2 | a2 >c2< | <b2 r2
+  tri: L @bassp o3 g8 r8 d8 r8 g8 r8 d8 r8 | d8 r8 a8 r8 d8 r8 a8 r8 | e8 r8 b8 r8 e8 r8 b8 r8 | d8 r8 a8 r8 d8 r8 f+8 r8
+  tri:             g8 r8 d8 r8 g8 r8 b8 r8 | c8 r8 g8 r8 <g8 r8 >d8 r8 | c8 r8 g8 r8 d8 r8 a8 r8 | g8 r8 d8 r8 g4 r4
+  noi: v10 L [@noisek n12,8 @hat n1,8 @snare n5,8 @hat n1,8]16
+  wav: v7 L @worgan o4 g1 f+1 e1 d1 g1 e1 c2 d2 g1
+end
+
+# Shop theme: cozy quirky C major market rag
+song dukkan bpm=108 filtre=2
+  sq1: v11 @lead25 L o5 l8 e4 g4 a4 g8 e8 | f4 a4 g4 e4 | d4 f4 a4 g8 f8 | e4 c4 d4 r4
+  sq1:      e4 g4 >c4 <b8 a8 | g4 e4 f4 d4 | c4 e4 g4 b4 | >c2< r2
+  sq2: v6 L o4 @majarp c1 @majarp f2 c2 @minarp d1 @majarp c2 g2 @majarp c1 @majarp c2 f2 @majarp c2 g2 @majarp c1
+  tri: L @bass o3 c4 g4 c4 g4 | f4 c4 c4 g4 | d4 a4 g4 d4 | c4 g4 g4 r4
+  tri:            c4 g4 a4 e4 | e4 <b4 >f4 d4 | c4 g4 <g4 >d4 | c4 g4 c4 r4
+  noi: v7 L [@hat n1,4 @snare n5,8 @hat n1,8 @hat n1,4 @snare n5,4]8
+  wav: v8 L @wsine o4 g1 a2 g2 f1 e2 d2 g1 e2 f2 e2 d2 c1
+end
+
+# Stage clear fanfare
+song zafer bpm=136
+  sq1: v13 @lead25 o5 l8 c e g >c4 <b >c d | e2. r4
+  sq2: v8 @lead o4 l8 g >c e g4 f g a | >c2.< r4
+  tri: @bass o3 c4 g4 c4 g4 | c2. r4
+  wav: v9 @wsine o4 e2 g2 | >c2.< r4
+end
+
+# Game over jingle
+song bitti bpm=92
+  sq1: v12 @lead ~3,5 o5 l4 g f+ f e | d2 c2
+  tri: @bass o3 g4 f+4 f4 e4 | g2 c2
+  wav: v8 @wsine o4 d2 c2 | <b2 >c2
+end
+
+# Sound effects
+sfx at pri=4
+  sq2: @whoosh o5 g4 d4
+end
+
+sfx kap pri=5
+  sq2: @clank o4 c3 g4
+end
+
+sfx agir pri=2
+  sq2: @buzz o3 g3
+end
+
+sfx cin pri=6
+  sq2: @cin_i o6 e3 b6
+end
+
+sfx elmas pri=7
+  sq2: @gem_i o6 g2 b2 >d2 g6
+end
+
+sfx patla pri=8
+  noi: @boom n13,26
+  sq2: @whoosh o3 e14
+end
+
+sfx carp pri=6
+  sq2: @clank o5 c3 e3 c3
+  noi: @boom n4,8
+end
+
+sfx al pri=6
+  sq2: @cin_i o5 g3 >c3 e6
+end
+
+sfx yok pri=5
+  sq2: @buzz o3 c6 <a6
+end
+
+sfx sec pri=3
+  sq2: @cin_i o6 c2
+end
+
+sfx uyari pri=5
+  sq2: @cin_i o6 a2 r2 a2
+end

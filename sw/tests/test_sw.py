@@ -1049,7 +1049,7 @@ check("launcher: home screen after the opening", to_home(k))
 run(k, 40, shot="launcher_home.png")
 txt = screen_text(k)
 check("launcher: home screen: tabs, the game's text, the count read from the directory",
-      all(w in txt for w in ("OYUNLAR", "MUZIK KUTUSU", "KOLLAR", "HAKKINDA", "MADENI KAZ", "OYUNCU", "01/07")), txt)
+      all(w in txt for w in ("OYUNLAR", "MUZIK KUTUSU", "KOLLAR", "HAKKINDA", "MADENI KAZ", "OYUNCU", "01/08")), txt)
 cells = [mapcell(k, 21, r) for r in range(17, 23)]
 check("launcher: the first card is in the middle of the strip with its icon", cells[0][0] == TL["T_frT"] and cells[2][0] >= 136, cells)
 l0 = lv(k, "loops", 2)
@@ -1057,7 +1057,7 @@ run(k, 100)
 check("launcher: the main loop runs every frame (100 passes in 100 frames)", lv(k, "loops", 2) - l0 == 100, lv(k, "loops", 2) - l0)
 press(k, 0x01, 3, 40)
 run(k, 30, shot="launcher_blok.png")
-check("launcher: Right picks the next game", "DUSEN BLOKLARI" in screen_text(k) and "02/07" in screen_text(k), screen_text(k))
+check("launcher: Right picks the next game", "DUSEN BLOKLARI" in screen_text(k) and "02/08" in screen_text(k), screen_text(k))
 # a choice spreads its work over frames; the loop keeps up (nearly every frame, and the next press is seen)
 l0 = lv(k, "loops", 2)
 press(k, 0x02, 3, 27)
@@ -1525,6 +1525,106 @@ hold(k, 0x10, 4); run(k, 5)
 hold(k, 0x04, 2); hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 20)
 check("koridor: pause MENUYE DON returns to boot ROM", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
+#@ altin
+# ---------------------------------------------------------------- Altin Kanca (1-2 player mining game)
+k, S = load_low("altin")
+check("altin: fits below $8000 (31 KB)", len(rom("game_altin.bin")) <= 0x7C00, f"{len(rom('game_altin.bin'))} bytes")
+def aw(name, v, size=1, off=0):
+    for i in range(size): k.wr(S["_" + name] + off + i, (v >> (8 * i)) & 255)
+def ar(name, size=1, off=0):
+    return peek(k, S, name, off, size)
+def asg(name, off=0):
+    v = peek(k, S, name, off, 1)
+    return v - 256 if v >= 128 else v
+
+run(k, 40, shot="altin_title.png")
+txt = screen_text(k)
+check("altin: title screen with modes and high scores",
+      "1 OYUNCU" in txt and "2P KARSILIKLI" in txt and "2P ORTAK" in txt and "REKOR TABLOSU" in txt, txt)
+
+# Fixed seed, start 1P, skip story with Start
+aw("dbg_seed", 7)
+hold(k, 0x10, 3); run(k, 50)                           # Start -> story box (types letter by letter)
+check("altin: story box shown", "DEDENIN ESKI MADENI" in screen_text(k), screen_text(k))
+hold(k, 0x10, 3); run(k, 25)                           # Start skips story -> stage 1 play
+check("altin: stage 1 starts", ar("screen") == 1 and "PARA:" in screen_text(k) and "HEDEF:" in screen_text(k), screen_text(k))
+
+# Frame budget check: main loop runs every frame
+l0 = ar("loops", 2)
+run(k, 60)
+check("altin: main loop runs every frame (60 passes in 60 frames)", ar("loops", 2) - l0 == 60, ar("loops", 2) - l0)
+
+# Wait for hook to swing to angle ~0 (straight down toward the medium gold at tile (19,13)), hold A to grab it
+for _ in range(200):
+    run(k, 1)
+    if -2 <= asg("h_ang") <= 2 and ar("h_state") == 0: break
+m0 = ar("money", 2)
+k.pads[0] = 0x80
+for _ in range(50):
+    run(k, 1)
+    if ar("h_state") == 2: break
+run(k, 5, shot="altin_1p.png")
+k.pads[0] = 0
+for _ in range(120):
+    run(k, 1)
+    if ar("h_state") == 0: break
+check("altin: holding A at the right angle catches gold and increases money", ar("money", 2) > m0, f"{m0} -> {ar('money', 2)}")
+
+# Heavy vs light retraction speed: compare OBJ_GOLD_L (3) vs OBJ_GOLD_S (1)
+aw("h_state", 2); aw("h_len4", 400, 2); aw("h_len", 100, 2)
+aw("h_carry", 3); aw("h_cspeed", 3)                    # giant gold
+len_h0 = ar("h_len", 2); run(k, 20); dh_heavy = len_h0 - ar("h_len", 2)
+aw("h_state", 2); aw("h_len4", 400, 2); aw("h_len", 100, 2)
+aw("h_carry", 1); aw("h_cspeed", 11)                   # small gold
+len_l0 = ar("h_len", 2); run(k, 20); dh_light = len_l0 - ar("h_len", 2)
+check("altin: heavy object retracts slower than light object", dh_heavy < dh_light and dh_heavy > 0, f"heavy {dh_heavy} vs light {dh_light}")
+
+# Dynamite (B) destroys held heavy item
+aw("h_state", 2); aw("h_len4", 400, 2); aw("h_len", 100, 2); aw("h_carry", 6); aw("h_cspeed", 4); aw("dyn", 2)
+hold(k, 0x40, 2); run(k, 5)
+check("altin: B throws dynamite and clears held item", ar("h_carry") == 0 and ar("dyn") == 1, f"carry={ar('h_carry')} dyn={ar('dyn')}")
+
+# Stage goal reached -> shop opens, buying item deducts money
+aw("money", 1000, 2); aw("timer_sec", 1); aw("timer_sub", 2)
+for _ in range(160):
+    run(k, 1)
+    if ar("screen") == 2: break
+run(k, 10, shot="altin_dukkan.png")
+check("altin: reaching goal opens the shop", ar("screen") == 2 and "HOS GELDIN" in screen_text(k), screen_text(k))
+ms0 = ar("money", 2); pr0 = ar("shop_price", 2)
+hold(k, 0x80, 2); run(k, 5)
+check("altin: buying in shop deducts money", ar("money", 2) == ms0 - pr0 and ar("shop_bought") == 1, f"{ms0} - {pr0} != {ar('money', 2)}")
+hold(k, 0x10, 2); run(k, 15)                           # Start leaves shop -> stage 2
+check("altin: leaving shop starts stage 2", ar("screen") == 1 and ar("stage") == 2, f"scr={ar('screen')} st={ar('stage')}")
+
+# Time runs out below goal -> OYUN BITTI
+aw("money", 100, 2); aw("timer_sec", 1); aw("timer_sub", 2)
+for _ in range(40):
+    run(k, 1)
+    if ar("screen") == 3: break
+run(k, 10, shot="altin_sonu.png")
+check("altin: missing goal shows OYUN BITTI", ar("screen") == 3 and "HEDEFE ULASILAMADI" in screen_text(k), screen_text(k))
+
+# 2-player VS mode: both ropes extend toward each other and collide -> both retract
+k, S = load_low("altin")
+run(k, 45)
+hold(k, 0x04, 3); run(k, 12)                           # Down -> 2P KARSILIKLI
+hold(k, 0x10, 3); run(k, 25)                           # Start -> play 2P VS
+check("altin: 2P VS mode starts", ar("screen") == 1 and ar("mode") == 1 and "1P:" in screen_text(k) and "2P:" in screen_text(k), screen_text(k))
+aw("h_state", 0, 1, 0); aw("h_state", 0, 1, 1)
+aw("h_ang", 58, 1, 0); aw("h_dir", 1, 1, 0)            # P1 aimed right-down (hits P2 at y~92, clear of objects)
+aw("h_ang", 256 - 58, 1, 1); aw("h_dir", 255, 1, 1)    # P2 aimed left-down (crossing P1!)
+k.pads[0] = 0x80; k.pads[1] = 0x80
+collided = False
+for f in range(60):
+    run(k, 1)
+    if ar("h_state", 1, 0) == 2 and ar("h_state", 1, 1) == 2 and ar("sp_t") > 0:
+        collided = True
+        run(k, 1, shot="altin_2p.png")
+        break
+k.pads[0] = 0; k.pads[1] = 0
+check("altin: 2P ropes collide and both retract", collided, f"st=({ar('h_state',1,0)},{ar('h_state',1,1)}) sp={ar('sp_t')}")
+
 #@ ses
 # ---------------------------------------------------------------- sound: APU model, sound engine
 import math
@@ -1691,12 +1791,12 @@ def plays_music(k, S, frames=120):
     run(k, frames)
     loud = {r >> 2 for f, r, v in k.apu_log if r < 16 and (r & 3) == 2 and v & 15}
     return k.rd(S["_ses_playing"]) == 1 and len(loud) >= 2, loud
-for g, low in (("blok", 1), ("yildiz", 1), ("fitil", 1), ("olimpiyat", 1), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
+for g, low in (("blok", 1), ("yildiz", 1), ("fitil", 1), ("olimpiyat", 1), ("koridor", 1), ("tilsim", 1), ("kristal", 1), ("altin", 1)):
     k, S = load_low(g) if low else load_game(g)
     ok, loud = plays_music(k, S)
     check(f"{g}: its title music plays (channels {sorted(loud)})", ok)
     shared = any(n in S for n in ("_rekor_isim_gir", "_durak"))     # the shared name entry and pause menu (lib/rekor.c, lib/durak.c) use k_sfx
-    check(f"{g}: no old k_sfx effects linked (only through the shared screens)", g in ("yildiz", "olimpiyat") or shared or "_sfx_std_blip" not in S)
+    check(f"{g}: no old k_sfx effects linked (only through the shared screens)", g in ("yildiz", "olimpiyat", "altin") or shared or "_sfx_std_blip" not in S)
 k, S = load_low("tilsim")
 ek = rom("game_tilsim.bin.ek")
 run(k, 120)
