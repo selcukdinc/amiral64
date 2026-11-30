@@ -42,8 +42,8 @@ yerine tuşların kendi adları yazar. Bu sayfa hepsini bir arada gösterir.
 | **X** ya da Shift | Sağa döndür |
 | **Z** ya da Ctrl | Sola döndür |
 | **C** ya da Tab | Parçayı TUT kutusuna koy / oradakini al |
-| Space / Enter | Başlat, duraklat |
-| Esc | Menüye dön (duraklatılmışken de) |
+| Space / Enter | Başlat; oyunda duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON) |
+| Esc (kolda Select + Start) | Menüye dön |
 
 ### Fitil Arenası (2–4 oyuncu)
 | | Yürü | Bomba |
@@ -53,7 +53,7 @@ yerine tuşların kendi adları yazar. Bu sayfa hepsini bir arada gösterir.
 | 3. oyuncu — yeşil | 3. NES kolu | A (ya da B) |
 | 4. oyuncu — sarı | 4. NES kolu | A (ya da B) |
 
-Kurulum ekranında: yukarı / aşağı oyuncu sayısı, **Space / Enter** başlat, **Esc** menü.
+Kurulum ekranında: **yukarı / aşağı** satır seç, **sol / sağ** oyuncu sayısı (2–4) ve tur sayısı (3 ya da 5), **Space / Enter** başlat, **Esc** (kolda Select + Start) menü. Oyun içinde **Space / Enter** duraklatma menüsünü açar (DEVAM / YENIDEN BASLA / MENUYE DON).
 
 ### Tılsım
 | Tuş | İş |
@@ -79,6 +79,7 @@ Başlık ekranında: yukarı / aşağı satır, sol / sağ deste ve harf, **Shif
 | Space / Enter | Başlat, seç; oyunda duraklat menüsü |
 | Ok tuşları (menüde) | Ocak ve bölüm seç, menüde gezin |
 | Ctrl (ocak seç ekranında) | Başlığa dön |
+| Esc (kolda Select + Start) | Menüye dön |
 
 ### Yıldız Muhafızı
 | Tuş | İş |
@@ -99,8 +100,8 @@ Rekor adı girerken: yukarı / aşağı harf, **Shift** ya da sağ ok sonraki ha
 | Ctrl + ok sol / sağ | Yana kay |
 | Shift | Ateş et (basılı tut: seri) |
 | Kapıya doğru yürü | Kapı açılır |
-| Space | Duraklat |
-| Esc | Menüye dön |
+| Space / Enter | Duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON) |
+| Esc (kolda Select + Start) | Menüye dön |
 
 ### Mahalle Olimpiyatı (1–4 oyuncu)
 | Yer | Tuş |
@@ -113,10 +114,29 @@ Rekor adı girerken: yukarı / aşağı harf, **Shift** ya da sağ ok sonraki ha
 | Halter | Ritme **Shift**, dengeyi **sol / sağ** ile tut |
 | Refleks | Tabanca ateşlenince **Shift** |
 | Tablo, podyum | **Shift** devam |
+| Oyun içinde | **Space / Enter** duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON), **Esc** (kolda Select + Start) menüye dön |
 
 Şeritler aynı anda koşulan yarışlarda herkes kendi tuşlarını kullanır: 1. oyuncu Sol Shift / Sol Ctrl, 2. oyuncu Sağ
 Shift / Sağ Ctrl, 3. ve 4. oyuncu kendi kolunun A / B'si. Sırayla oynanan yarışlarda (atlama, gülle, halter,
 refleks) sıra kimdeyse onun tuşları geçerli.
+
+### Doruk'un Yolculuğu
+| Tuş | İş |
+| --- | --- |
+| Ok sol / sağ (A / D) | Koş; dünya haritasında dünya seç |
+| Shift (A) | Zıpla (kısa bas: alçak, basılı tut: yüksek); başlıkta ve haritada başlat; hikâye metnini hızlandır / geç |
+| Ctrl (B) | Çekiç salla (düşmanlara ve boss'lara vur, blok kır, sandık aç) |
+| Space / Enter (Start) | Başlat; oyunda duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON) |
+| Esc (kolda Select + Start) | Menüye dön |
+
+### Altın Kanca (1–2 oyuncu)
+| Yer / oyuncu | Tuş |
+| --- | --- |
+| Başlık | **Yukarı / aşağı** kip seç (1 OYUNCU, 2P KARSILIKLI, 2P ORTAK), **Shift / Space / Enter** başlat |
+| 1. oyuncu | **Sol Shift** (A) basılı tut: kancayı uzat, bırak: çek; **Sol Ctrl** (B): ağır yükte dinamit at |
+| 2. oyuncu | **Sağ Shift** (2. kol A) basılı tut: kancayı uzat, bırak: çek; **Sağ Ctrl** (2. kol B): dinamit at |
+| Dükkan | **Sol / sağ** ürün seç, **Shift** (A) al, **Space / Enter** ya da **Ctrl** (B) sonraki bölüme geç |
+| Oyun içinde | **Space / Enter** duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON), **Esc** (kolda Select + Start) menüye dön |
 
 ## Klavyeyle ilgili notlar
 

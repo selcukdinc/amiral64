@@ -3,7 +3,7 @@
 Digilent Nexys 4 DDR kartı için 6502 işlemcili bir oyun konsolu. Tamamı VHDL ile yazıldı ve macOS'ta
 VivadoMac'in açık kaynak akışıyla (GHDL, yosys, nextpnr-xilinx, openFPGALoader) derleniyor. İçinde T65 işlemci,
 karo ve sprite tabanlı bir görüntü birimi (PPU), beş kanallı bir ses birimi (APU v2: iki kare, üçgen, gürültü ve dalga), klavye, dört NES/SNES kolu,
-UART, animasyonlu bir açılış ve oyun seçme ekranı (launcher) ve kartuşta yedi oyun var.
+UART, animasyonlu bir açılış ve oyun seçme ekranı (launcher) ve kartuşta dokuz oyun var.
 
 Bu belge, projeyi ilk kez karta yükleyecek ve test edecek kişi için yazıldı: her adımda ne yapacağını ve
 karşısına ne çıkacağını anlatıyor.
@@ -43,7 +43,7 @@ Terminalde `amiral64` klasöründe:
 make -C sw
 ```
 
-Bu komut boot ROM'u, launcher'ı, yedi oyunu ve kartuşu (256 KB) derler. Bitince `sw/build/` klasöründe
+Bu komut boot ROM'u, launcher'ı, dokuz oyunu ve kartuşu (256 KB) derler. Bitince `sw/build/` klasöründe
 `boot.mem`, `cart_00.mem` … `cart_1f.mem` ve `cart.bin` dosyaları olur. "Warning: 'sprites_data' is defined but never used" gibi
 uyarılar normaldir.
 
@@ -152,11 +152,13 @@ Açılıştan sonra ekranın üstünde dört sekme durur: **OYUNLAR**, **MUZIK K
 ![Launcher](docs/08_launcher.png)
 
 - Üst satırda **AMIRAL 64**, sağda oyunların nereden okunduğu (**BRAM** ya da flash için **FLASH**, 8. bölüm),
-  kaçıncı oyunda olduğun ve oyun sayısı (`02/07`).
+  kaçıncı oyunda olduğun ve oyun sayısı (`02/09`).
 - Ortada seçili oyunun adı büyük harflerle, altında oyuncu sayısı ve türü, iki satırlık açıklaması ve o oyunun
   **REKOR**'u (oyunu en çok puanla bitirenin üç harfli adıyla). Yeni eklenen oyunlarda **YENI!** damgası durur.
 - Altta oyunların resimli kartları yan yana durur; seçili kartın çerçevesi parlar. Seçim değişince şerit
-  yumuşakça kayar, başlık yeniden belirir.
+  yumuşakça kayar, başlık yeniden belirir. Kartuşta dokuz oyun vardır: **Kristal Ocak**, **Blok Yağmuru**,
+  **Tılsım**, **Yıldız Muhafızı**, **Fitil Arenası**, **Mahalle Olimpiyatı**, **Koridor 64**,
+  **Doruk'un Yolculuğu** ve **Altın Kanca**.
 
 **Gezinmek:** sol/sağ (ya da yukarı/aşağı): kartın butonları, klavyede A/D, W/S ya da ok tuşları, NES kolu.
 Her adımda kısa bir ses gelir. **Oynamak:** **A** ya da **Start** (BTNC, Sol Shift, Space, Enter). Ekran kararır,
@@ -243,12 +245,16 @@ Yukarıdan düşen dört kareli yedi çeşit parçayı 10 x 20'lik kuyuya yerle�
 - **X** ya da **Shift**: sağa, **Z** ya da **Ctrl**: sola döndür (duvara yakınken parça biraz kayarak döner;
   kolda A / B). **Select** (ya da **C**): parçayı "TUT" kutusuna koy /
   oradakini al (her parçada bir kez). Select bırakıldığında çalışır, böylece Select + Start çıkışla karışmaz.
-- **Start** duraklatır; duraklatılmışken **Select** seçme ekranına döner.
+- **Start** ortak duraklatma menüsünü açar (**DEVAM**, **YENIDEN BASLA**, **MENUYE DON**); **Esc** ya da kolda
+  **Select + Start** doğrudan seçme ekranına döner.
 - Kesik çizgili **hayalet** parça, parçanın nereye ineceğini gösterir. Sağda sıradaki üç parça görünür.
   Parçalar yedili karışık torbalardan gelir, bu yüzden hiçbir parça çok uzun süre gelmeden kalmaz.
-- Puan: 1 sıra 100, 2 sıra 300, 3 sıra 500, 4 sıra (**DORTLU!**, ekran sarsılır) 800, hepsi (seviye + 1) ile
-  çarpılır. Her 10 sırada seviye artar ve parçalar hızlanır; arka plandaki melodi de hızlanır.
-- Parçalar tepeye dayanınca **OYUN BITTI**. En iyi puan, kart kapanana kadar saklanır.
+- Puan: 1 sıra 100, 2 sıra 300, 3 sıra 500, 4 sıra (**DORTLU!**, ekran sarsılır ve büyük harflerle kutlama çıkar)
+  800, hepsi (seviye + 1) ile çarpılır. Her 10 sırada seviye artar (**SEVIYE!** kutlaması), parçalar ve arka
+  plandaki melodi hızlanır.
+- Başlık ekranında **rekor tablosu** durur; 20 saniye tuşa basmazsan yapay oyunculu **demo kipi** başlar (bir tuşa
+  basınca başlığa döner). Parçalar tepeye dayanınca **OYUN BITTI**; puanın ilk üçe girerse üç harfli adını yazarsın.
+  Ekran geçişleri kısa solmalarla yapılır.
 
 ### Tılsım (1 oyuncu, kart oyunu)
 
@@ -359,9 +365,11 @@ Ekranlar:
 - **Bölüm kartı:** Bölümün adı, hedefi, süresi ve yeni öğesinin tek satırlık tanıtımı.
 - **Bölüm sonu:** Kalan süre puana eklenir. 1–3 yıldız verilir: biri kapıdan çıktığın için, biri bütün
   kristalleri topladıysan, biri hiç ölmediysen.
-- **Duraklat menüsü:** Devam, Yeniden başla (bir can gider), Menüye dön.
+- **Duraklat menüsü:** Devam, Yeniden başla (bir can gider), Menüye dön. **Esc** ya da **Select + Start** da
+  doğrudan seçme ekranına döner.
 
-Açılmış bölümler, yıldızlar ve rekor RAM'de `$02E8` adresinde tutulur, kart açık kaldıkça kalır.
+Açılmış bölümler ve yıldızlar RAM'de `$02E8` adresinde tutulur, kart açık kaldıkça kalır. Oyun sonunda toplam puan
+ilk üçe girerse ortak rekor tablosuna üç harfli adınla kaydedilir. Ana ekranlar arasında kısa solmalar vardır.
 
 ![Karanlıkta fener](docs/15_kristal_karanlik.png)
 
@@ -413,8 +421,10 @@ oyunun kısa hikâyesi daktilo gibi yazılır: Ana Gemi dört sektörü işgal e
 
 ![Fitil Arenası](docs/05_fitil.png)
 
-Kurulum ekranında **OYUNCU SAYISI**'nı yukarı/aşağı ile seç (2–4), **Space** ya da **Enter** ile başlat. Her
-oyuncu kendi kolunu kullanır; 1. ve 2. oyuncu klavyeyi kullanabilir. Oyuncular kırmızı, mavi, yeşil ve sarı.
+Kurulum ekranında **yukarı/aşağı** ile satır seç, **sol/sağ** ile **OYUNCU SAYISI**'nı (2–4) ve **TUR SAYISI**'nı
+(3 ya da 5 galibiyet) ayarla; **Space** ya da **Enter** ile başlat. Her oyuncu kendi kolunu kullanır; 1. ve 2. oyuncu
+klavyeyi kullanabilir. Oyuncular kırmızı, mavi, yeşil ve sarı. Kurulum ekranının altında oyuncu başına toplam
+galibiyetlerin **GALIBIYET REKORU** (`KIR`, `MAV`, `YES`, `SAR`) görünür ve kart açık kaldıkça saklanır.
 
 | | Yürü | Bomba |
 | --- | --- | --- |
@@ -426,8 +436,10 @@ oyuncu kendi kolunu kullanır; 1. ve 2. oyuncu klavyeyi kullanabilir. Oyuncular 
   yönlüdür (uçları yuvarlak), kesiştikleri yerde artı olur. Sandıkları kırar; sandıktan bazen güç çıkar:
   mor rozetler — **bomba** (aynı anda bir bomba fazla), **alev** (menzil +1), **şimşek** (hız).
 - Alevin içinde kalan elenir ve hayalet olup yukarı süzülür. Bombalar birbirini patlatabilir.
-- Son ayakta kalan turu alır; üç tur kazanan maçı alır. Üst satırda tur ve her oyuncunun kafası ile kazandığı
-  turlar (yıldızlar). Maçı kazanan büyük yazıyla ilan edilir.
+- Son ayakta kalan turu alır; seçilen tur sayısına (3 ya da 5) ulaşan maçı alır. Üst satırda tur ve her oyuncunun
+  kafası ile kazandığı turlar (yıldızlar), 7-segment göstergede de skor görünür. Maçı kazanan büyük yazıyla ilan edilir.
+- **Space / Enter** ortak duraklatma menüsünü açar (**DEVAM**, **YENIDEN BASLA**, **MENUYE DON**); **Esc** ya da
+  **Select + Start** seçme ekranına döner. Ekran geçişleri kısa solmalarla yapılır.
 - Arena çevresindeki tuğla duvardan hiçbir şekilde çıkılamaz (oyun, sınır hücrelerini her zaman duvar sayar).
 
 ### Mahalle Olimpiyatı (1–4 oyuncu)
@@ -438,7 +450,7 @@ Mahalle stadında altı yarışma: kırmızı, mavi, yeşil ve sarı atletlerle 
 kalabalık, arkada evler, kenarda bayraklar var.
 
 - **Başlık ekranı:** **sol/sağ** oyuncu sayısı (1–4), **yukarı/aşağı** zorluk (KOLAY, NORMAL, ZOR; yalnız tek
-  oyuncuda geçerli), **Shift** başlatır.
+  oyuncuda geçerli), **Shift** başlatır. Altta oyunun tuşları ve **rekor tablosu** görünür.
 
 ![Başlık](docs/23_olimpiyat_baslik.png)
 
@@ -460,8 +472,11 @@ kalabalık, arkada evler, kenarda bayraklar var.
 
 ![Uzun atlama](docs/24_olimpiyat_atlama.png)
 
-- Her yarışmadan sonra sonuç tablosu gelir: birinci 4, ikinci 3, üçüncü 2, dördüncü 1 puan alır. Her yarışmanın
-  **mahalle rekoru** vardır; kırılırsa `YENI REKOR!` yazar (rekorlar kart açıkken saklanır).
+- Her yarışmadan sonra sonuç tablosu gelir: birinci 4, ikinci 3, üçüncü 2, dördüncü 1 puan alır; puan 7-segment
+  göstergede de görünür. Her yarışmanın **mahalle rekoru** vardır; kırılırsa `YENI REKOR!` yazar. Branş rekorları
+  kalıcı RAM alanında (`$02CE–$02DC`) korunur, oyunlar arasında gidip gelindiğinde kaybolmaz.
+- Yarış sırasında **Space / Enter** ortak duraklatma menüsünü açar (**DEVAM**, **YENIDEN BASLA** branşı baştan açar,
+  **MENUYE DON**); **Esc** ya da **Select + Start** seçme ekranına döner.
 - Sonunda **şampiyon** ve **podyum**: madalyalar, konfeti ve `SAMPIYON` yazısı. Toplam puanın rekor tablosuna
   girerse üç harfli adını yazarsın.
 
@@ -481,12 +496,14 @@ Onları temizle, **yeşil portala** ulaş. İki bölüm var: **DEPO** ve **REAKT
 | **Ctrl** + sol / sağ | Yana kay |
 | **Shift** | Ateş et (basılı tutunca seri) |
 | Kapıya doğru yürü | Sarı kapı açılır |
-| Space | Duraklat |
-| Esc | Menüye dön |
+| Space / Enter | Duraklatma menüsü (DEVAM / YENIDEN BASLA / MENUYE DON) |
+| Esc (kolda Select + Start) | Menüye dön |
 
-- Kırmızı artılı kutu **+25 can**, sarı fişekler **+12 mermi**. Gölgeler yaklaşınca pençe atar; ekran kırmızı
-  yanıp söner. Can sıfırlanırsa bölüm baştan başlar.
-- Alttaki çubukta **CAN**, **MERMI** ve **LES** (öldürülen / toplam gölge).
+- Kırmızı artılı kutu **+25 can** (+25 puan), sarı fişekler **+12 mermi** (+25 puan); her gölge +100 puan verir.
+  Gölgeler yaklaşınca pençe atar; ekran kırmızı yanıp söner. Can sıfırlanırsa bölüm baştan başlar.
+- Alttaki çubukta **CAN**, **MERMI**, **LES** (öldürülen / toplam gölge) ve **PUAN** görünür; puan 7-segment
+  göstergede de yanar. Başlık ekranında rekor tablosu ve tuş listesi durur; iki bölümü bitirdiğinde puanın ilk üçe
+  girerse üç harfli adını yazarsın. Ekran geçişleri kısa solmalarla yapılır.
 - **Nasıl çalışıyor:** 6502, her karede 40 ışın gönderir (her 8 piksellik sütun için bir ışın, 8.8 sabit
   noktalı DDA, assembly: `sw/games/koridor/render.s`). Duvarlar karolarla çizilir: her doku sütunu için bir tam
   karo ve duvarın k piksel aşağıdan başladığı 7 karo (oyun açılırken üretilir); görüntünün alt yarısı aynı
@@ -496,6 +513,94 @@ Onları temizle, **yeşil portala** ulaş. İki bölüm var: **DEPO** ve **REAKT
   (64'lük, 32'lik çizimin oyun açılırken iki katına büyütülmüşü); her 16 piksellik sütunu, o sütundaki
   duvardan uzaktaysa gizlenir. Hız saniyede yaklaşık 25–30 kare.
 - Grafikler ve tablolar `tools/art/koridor_art.py` ile üretilir (`art.txt`, `tables.s`, `tables.h`).
+
+### Doruk'un Yolculuğu (1 oyuncu)
+
+![Doruk'un Yolculuğu başlık](docs/30_doruk_baslik.png)
+
+Pınarköy'ün demirci çırağı Doruk ateşin başında uyuklarken gökyüzü kararır: Küf Kral ve mantar ordusu köyü basıp
+Prenses Lale'yi Çürük Kule'ye kaçırır. Doruk babasının çekicini alıp dört dünyayı aşmak için yola çıkar. Amaç her
+bölümün sonundaki çanı çalıp ilerlemek, dünya sonlarındaki boss'ları yenmek ve Prenses Lale'yi kurtarmaktır.
+
+![Doruk'un Yolculuğu](docs/31_doruk_oyun.png)
+
+- **Kontroller:** **Sol / sağ** koşar. **Shift (A)** zıplar (kısa basınca alçak, basılı tutunca yüksek; kenardan
+  düşerken kısa bir tolerans ve yere değmeden hemen önce basılan zıplamayı hatırlayan tampon var). **Ctrl (B)**
+  çekiç sallar: önündeki düşmanlara ve boss'lara vurur, kırılabilir blokları parçalar ve demir sandıkları açar.
+  **Space / Enter (Start)** ortak duraklatma menüsünü açar (**DEVAM**, **YENIDEN BASLA**, **MENUYE DON**);
+  **Esc** ya da **Select + Start** seçme ekranına döner.
+- **Düşmanlar:**
+  - **Küfçük:** yürüyen mantar; üstüne basıp ezilebilir (yere değmeden peş peşe ezdikçe zincir puanı katlanır)
+    ya da çekiçle vurulur.
+  - **Zıplayan mantar** ve **uçan bulut düşmanı:** havadan ya da sıçrayarak gelir, ezilebilir ya da çekiçle vurulur.
+  - **Dikenli:** sırtı dikenlidir, üstüne basılmaz; yalnızca çekiçle (ya da kabuk atarak) alt edilir.
+  - **Kalkanlı:** üstüne basınca kabuğuna çekilir; kabuğa yürüyüp tekmeleyince hızla kayar, duvarlardan seker ve
+    önüne çıkan diğer düşmanları devirir.
+- **Sandıklar, kalpler ve kamp ateşi:** Perçinli **demir sandıklar** alttan kafa atarak ya da çekiçle açılır ve
+  içinden **ateşböceği** çıkar; 100 ateşböceği bir ekstra can verir. Doruk'un 2 kalbi ve 3 canı vardır; yerdeki
+  **kalpler** sağlığı 2'ye tamamlar. Bölüm içindeki **kamp ateşleri** yanından geçince tutuşur ve ara kayıt noktası
+  olur (ölünce oradan başlarsın).
+- **Dört dünya ve boss'ları** (her dünyada 4 bölüm, toplam 16 bölüm; her dünyanın kendi gökyüzü, arka planı ve müziği var):
+  1. **Pınar Ormanı** — *Dev Küfçük* (3 vuruş; yürür ve sıçrar, üstüne basarak ya da çekiçle hasar alır).
+  2. **Yankı Mağaraları** — *Sarkıt Yarasası* (3 vuruş; arenada süzülür, çekiçle vurulur).
+  3. **Bulut Köprüleri** — *Fırtına Sporu* (3 vuruş; yukarıdan spor yağdırır, çekiçle vurulur).
+  4. **Çürük Kule** — *Küf Kral* (5 vuruş; sıçrar ve Küfçük çağırır; yenilince kule kapısı açılır ve final ile
+     jenerik başlar).
+
+![Doruk boss savaşı](docs/33_doruk_boss.png)
+
+- **Dünya haritası ve kayıt:** Her dünya bittiğinde bir sonraki dünya açılır; **DUNYA HARITASI** ekranında açılan
+  dünyalar arasında **sol/sağ** ile gezilip **Shift / Space** ile girilir. Açılmış dünyalar `$02F8–$02FB` adresinde
+  saklanır, kart açık kaldıkça korunur.
+
+![Doruk dünya haritası](docs/32_doruk_harita.png)
+
+- **Rekor tablosu ve demo kipi:** Başlık ekranında **rekor tablosu** durur; oyun bitince puanın ilk üçe girerse
+  üç harfli adını girersin. Başlıkta yaklaşık 20 saniye tuşa basmazsan 1-1 bölümünü kendi kendine oynayan **demo
+  kipi** başlar; herhangi bir tuş başlığa döndürür.
+
+### Altın Kanca (1–2 oyuncu)
+
+![Altın Kanca başlık](docs/34_altin_baslik.png)
+
+Dedenin eski madeni yıllar sonra yeniden açılır. Yüzeydeki vinçten `-60°` ile `+60°` arasında sallanan kancayı yer
+altına salıp **60 saniye** içinde altın, elmas, gizemli çuval ve köstebekleri çekerek bölüm hedefine ulaşmaya
+çalışırsın.
+
+- **Üç oyun kipi** (başlık ekranında **yukarı/aşağı** seç, **Shift / Space** başlat):
+  - **1 OYUNCU:** tek başına bölüm hedeflerini geçip derinlere in.
+  - **2P KARSILIKLI:** iki madenci aynı madende yarışır; turu daha çok para toplayan alır, **3 tur** kazanan
+    şampiyon olur. İki oyuncunun halatı yer altında birbirine değerse kıvılcım çıkar ve **ikisi de geri çekilir**.
+  - **2P ORTAK:** iki oyuncu aynı kasa ve ortak bölüm hedefi için birlikte çalışır (halat çarpışması burada da geçerlidir).
+
+![Altın Kanca oyun](docs/35_altin_oyun.png)
+
+- **Kontroller:** **Shift (A)** basılı tutunca kanca uzar, bırakınca (ya da kenara/nesneye değince) geri çekilir.
+  Ağır bir yükü çekerken **Ctrl (B)** dinamit atıp yükü patlatır ve halatı hemen boşaltır. 2 oyunculuda 1. oyuncu
+  **Sol Shift / Sol Ctrl**, 2. oyuncu **Sağ Shift / Sağ Ctrl** (ya da 2. NES kolu A / B) kullanır. **Space / Enter**
+  ortak duraklatma menüsünü açar (**DEVAM**, **YENIDEN BASLA**, **MENUYE DON**); **Esc** ya da **Select + Start**
+  seçme ekranına döner.
+- **Maden katmanları ve nesneler:** Üç tema sırayla gelir: **Toprak Damar**, **Kristal Mağara** ve **Lav Çekirdeği**
+  (bazı bölümlerde yer altı akıntısı nesneleri yatayda kaydırır).
+  - **Altınlar** (küçük, orta, dev; dev altın çok değerlidir ama ağır çekilir) ve **elmaslar** (küçük, hafif ve çok
+    değerli).
+  - **Taşlar** (ağır ve ucuz) ve **kemikler**.
+  - **Gizemli çuval:** rastgele para, +1 dinamit ya da o bölüm için güç artışı verir.
+  - **TNT fıçısı:** kanca değince patlayıp çevresindeki nesneleri yok eder.
+  - **Köstebekler:** yer altında yürür, bazıları elinde elmas taşır.
+- **Dükkan:** 1 oyunculu ve 2P Ortak kiplerinde bölüm hedefini geçince **DUKKAN** açılır (her bölümde fiyatları
+  değişen 5 ürün). **Sol/sağ** ile gez, **Shift (A)** ile al, **Space / Enter** ya da **Ctrl (B)** ile sonraki
+  bölüme geç:
+  - **DİNAMİT:** B ile ağır yükü patlatır.
+  - **GÜÇ İKSİRİ:** ağır nesneleri iki kat hızlı çeker.
+  - **ŞANS YONCASI:** gizemli çuvallardan daha iyi ödül çıkar.
+  - **ELMAS CİLASI:** elmaslar %50 daha değerli olur.
+  - **TAŞ BİLGİSİ:** taşlar 3 kat daha değerli olur.
+
+![Altın Kanca dükkan](docs/36_altin_dukkan.png)
+
+- **Rekor tablosu:** Başlık ekranında **REKOR TABLOSU** görünür; kasa 7-segment göstergede de yanar. Hedefe
+  ulaşılamayınca **OYUN BITTI** gelir ve puanın ilk üçe girerse üç harfli adını yazarsın.
 
 ---
 
@@ -566,19 +671,23 @@ oyunları değiştirmek için yalnızca 1–3. adımlar yeterlidir.
 Sırayla dene ve her biri için ✓ ya da gördüğün farkı not al:
 
 - [ ] Programlamadan sonra parıltılı açılış animasyonu ve arpej geliyor (5.1)
-- [ ] Seçme ekranında yedi oyun kartı var, sağ üstte `BRAM`; sol/sağ ile şerit kayıyor, başlık değişiyor (5.2)
-- [ ] Bir oyundan Select + Start ile dönünce animasyonsuz, aynı oyun seçili geliyor
+- [ ] Seçme ekranında dokuz oyun kartı var, sağ üstte `BRAM`; sol/sağ ile şerit kayıyor, başlık değişiyor (5.2)
+- [ ] Müzik kutusunda konsol parçalarının yanı sıra oyun şarkıları (`OYUN: SARKI`) çalıyor ve kanal çubukları oynuyor
+- [ ] Bir oyundan Select + Start (ya da Esc) ile dönünce animasyonsuz, aynı oyun seçili geliyor
 - [ ] Select basılıyken CPU RESET: boot ROM menüsü; Serial Terminal'de `RETRO KONSOL BOOT ROM` ve `K65>` (5.3)
 - [ ] Monitörde `W 8406 FF` yazınca alttaki 8 LED yanıyor
 - [ ] Klavye: A/D ile seçme ekranında gezinme; oyunda W+A+Sol Shift ile Yukarı+Sol+Sağ Shift aynı anda
 - [ ] NES kolu: menüde gezinme, Fitil Arenası'nda her kolun kendi oyuncusu
 - [ ] Kristal Ocak: kazma, düşen kaya, kristal toplama, üst satırın kaymadan durması; dinamit, grizu, araba,
-      karanlıkta fener; müzik (APU v2'de dalga kanalı) ve efektler; ocak seç ekranında yıldızlar
-- [ ] Yıldız Muhafızı: ateş sesi, patlama, düşman ateşi
-- [ ] Fitil Arenası: 2–4 oyuncuyla bir maç; 2. oyuncu dört ok tuşuyla da yürüyor, kimse sol duvardan çıkamıyor
-- [ ] Mahalle Olimpiyatı: üç yarışma ve şampiyon ekranı
-- [ ] Blok Yağmuru: döndürme, tutma, sıra silme, dörtlüde ekran sarsıntısı, seviye artınca hızlanma
+      karanlıkta fener; müzik (APU v2'de dalga kanalı) ve efektler; ocak seç ekranında yıldızlar ve rekor girişi
+- [ ] Yıldız Muhafızı: ateş sesi, patlama, düşman ateşi, güçlendirmeler, boss savaşı
+- [ ] Fitil Arenası: 2–4 oyuncu ve 3/5 tur seçimiyle bir maç; 2. oyuncu dört ok tuşuyla da yürüyor, kimse sol duvardan çıkamıyor
+- [ ] Mahalle Olimpiyatı: altı yarışma, duraklatma menüsü, branş rekorları ve şampiyon podyumu
+- [ ] Blok Yağmuru: döndürme, tutma, sıra silme, dörtlüde ekran sarsıntısı ve kutlama, seviye artınca hızlanma, başlıkta demo
 - [ ] Tılsım: el oynama ve atma, puanlamanın adım adım gösterilmesi, kapı açılınca pazar, tılsım alıp satma
+- [ ] Koridor 64: koridorlarda yürüme/dönme/yana kayma, gölge vurma, sarı kapı, duraklatma menüsü ve puan
+- [ ] Doruk'un Yolculuğu: koşma, zıplama, çekiç, sandık, kamp ateşi, dünya haritası ve boss savaşı
+- [ ] Altın Kanca: 1P ve 2P kiplerinde kanca atma/çekme, halat çarpışması, dinamit ve dükkan
 - [ ] Flash'a yazıp JP1 QSPI'deyken güç verince menünün `FLASH` ile gelmesi (8. bölüm)
 
 ---
@@ -628,7 +737,7 @@ Açılışta launcher gelir (yaklaşık 50. karede seçme ekranı). `--pad1 "160
 
 ```sh
 tests/run_tests.sh          # hepsi (yaklaşık 20 dakika)
-tests/run_tests.sh sw       # yazılım: emülatörde boot ROM, launcher ve yedi oyunun senaryolu testleri (Kristal Ocak'ın dokuz bölümü baştan sona oynanır), ekran görüntüleri sw/build/shots
+tests/run_tests.sh sw       # yazılım: emülatörde boot ROM, launcher ve dokuz oyunun senaryolu testleri (Kristal Ocak'ın dokuz bölümü baştan sona oynanır), ekran görüntüleri sw/build/shots
 tests/run_tests.sh sim      # VHDL testbench'leri (GHDL)
 tests/run_tests.sh flow     # VivadoMac ile sentez, yerleştirme, bitstream
 ```
@@ -650,7 +759,7 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
 | `hw/t65/` | T65 6502 çekirdeği (BSD benzeri lisans, `NOTICE.md`) |
 | `hw/sim/` | Testbench'ler ve simülasyon modelleri (Xilinx primitive'leri, SPI flash) |
 | `constr/` | Nexys 4 DDR pinleri |
-| `sw/` | 6502 yazılımı: `boot/` boot ROM, `lib/` C oyun kütüphanesi (`bigtext.c`: büyük gölgeli başlık harfleri), `games/` launcher ve yedi oyun, `tests/` |
+| `sw/` | 6502 yazılımı: `boot/` boot ROM, `lib/` C oyun kütüphanesi (`bigtext.c`: büyük gölgeli başlık harfleri), `games/` launcher ve dokuz oyun, `tests/` |
 | `tools/` | `emu6502.py`, `ppu_model.py`, `apu_model.py`, `gfx.py` (metin çizimden karo/sprite), `font.py`, `mkcart.py`; `sesc.py` (MML derleyici), `sesdinle.py` (müzikten WAV); `kristal_sim.py` (Kristal Ocak kural modeli ve rota çözücü), `kristal_levels.py` (bölüm paketleyici); `docshots.py` (bu belgedeki ekran görüntüleri), `sizes.py` (oyunların bellek tablosu); `art/` launcher, Blok Yağmuru, Tılsım, Fitil Arenası, Kristal Ocak ve Koridor 64 grafiklerini (Koridor 64'ün açı ve uzaklık tablolarını da) üreten betikler (`art.txt` dosyaları bunlardan üretilir), `art/preview.py` bir `art.txt`'yi PNG'ye döker |
 | `vivado/` | `create_project.tcl`, `build_bitstream.tcl`, `sources.tcl` |
 | `docs/` | Bu belgedeki ekran görüntüleri (emülatörden) |
@@ -663,7 +772,7 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
   Oyunlar `$9000`'a yüklenir (en çok 20 KB); daha büyükleri (Tılsım, 25 KB) `$0400`'e yüklenir, değişkenleri
   `$9000`'da durur (`sw/game_c_low.cfg`). Kartuş dizinindeki her kayıt kendi yükleme adresini taşır.
   `$02E0-$02FF`: oyunlar arası küçük kayıt alanı (en iyi puanlar, launcher'ın son seçimi).
-- Kartuş: 256 KB (64 x 4 KB blok RAM), dizinde en çok 8 kayıt; ilk kayıt bayrağıyla launcher olabilir. Boot ROM
+- Kartuş: 256 KB (64 x 4 KB blok RAM), dizinde en çok 16 kayıt (launcher + en çok 15 oyun, LZ sıkıştırmalı); ilk kayıt bayrağıyla launcher olabilir. Boot ROM
   `$FFF0`'da bir giriş sunar: `A` = dizin sırası ile `JSR $FFF0` o oyunu yükleyip başlatır.
   Register listesi: `sw/include/konsol.inc` ve `hw/` içindeki her bloğun baş açıklaması.
 - PPU: 320x240, VGA 640x480 @ 60 Hz'te 2 kat büyütülmüş; 64x32 karo haritası ve kaydırma; 256 karo; 16x16'lık 64
