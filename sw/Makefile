@@ -46,6 +46,16 @@ $(B)/launcher/tabs.h: games/launcher/tabs.txt ../tools/gfx.py
 	mkdir -p $(dir $@)
 	python3 ../tools/gfx.py $< $@ --rle --prefix tb --tile-base 136
 $(B)/launcher/main.o: $(B)/launcher/acilis.h $(B)/launcher/tabs.h games/launcher/icons.h lib/kamera.h lib/rekor.h lib/fade.h
+# Doruk'un Yolculugu: levels in games/doruk/levels/*.txt -> game_doruk.bin.dat (the level data the game reads from the cartridge,
+# right after its extra data); art from tools/art/doruk_art.py
+$(B)/game_doruk.bin.dat: $(wildcard games/doruk/levels/*.txt) games/doruk/story.txt games/doruk/boss.txt games/doruk/art.txt games/doruk/demo.bin ../tools/doruk_levels.py ../tools/gfx.py
+	python3 ../tools/doruk_levels.py $@ --story games/doruk/story.txt --sprites games/doruk/boss.txt --art games/doruk/art.txt --demo games/doruk/demo.bin $(wildcard games/doruk/levels/*.txt)
+# Doruk keeps no tiles or sprites in its extra data: they are read from the cartridge (.dat) into the video memory
+$(B)/doruk/art.h: games/doruk/art.txt ../tools/gfx.py
+	mkdir -p $(dir $@)
+	python3 ../tools/gfx.py $< $@ --keep-sprites 0 --no-tiles
+$(B)/game_doruk.bin: $(B)/game_doruk.bin.dat
+$(B)/doruk/main.o: lib/kamera.h lib/durak.h
 # Kristal Ocak's levels: games/kristal/levels/*.txt (tools/kristal_sim.py checks and solves them)
 $(B)/kristal/levels.h: $(wildcard games/kristal/levels/*.txt) ../tools/kristal_levels.py ../tools/kristal_sim.py
 	mkdir -p $(dir $@)
@@ -88,9 +98,9 @@ $(addprefix $(B)/,$(addsuffix .o,$(NEWLIB))): $(B)/%.o: lib/%.c lib/%.h lib/kons
 $(B)/konsolx.lib: $(B)/bigtext.o $(B)/vunpack.o $(B)/ses.o $(B)/ses_std.o $(B)/ksfx.o $(B)/ek.o $(B)/fadeapply.o $(addprefix $(B)/,$(addsuffix .o,$(NEWLIB)))
 	rm -f $@; ar65 a $@ $^
 # games bigger than 20 KB load at $0400 instead of $9000 (game_c_low.cfg; the cartridge entry says where)
-LOW_GAMES = tilsim koridor kristal yildiz launcher olimpiyat blok fitil altin
+LOW_GAMES = tilsim koridor kristal yildiz launcher olimpiyat blok fitil altin doruk
 # games whose music goes to the cartridge's extra data (game_c_ek.cfg: read in by k_ek_yukle at $B000)
-EK_GAMES = tilsim kristal yildiz launcher olimpiyat koridor altin
+EK_GAMES = tilsim kristal yildiz launcher olimpiyat koridor altin doruk
 # the biggest: the extra data is 16 KB at $9000 and holds code too (game_c_ekc.cfg)
 EKC_GAMES = yildiz olimpiyat tilsim
 GAME_CFG = $(if $(filter $(1),$(EKC_GAMES)),game_c_ekc.cfg,$(if $(filter $(1),$(EK_GAMES)),game_c_ek.cfg,$(if $(filter $(1),$(LOW_GAMES)),game_c_low.cfg,game_c.cfg)))
@@ -128,14 +138,14 @@ ses-dinle: $(foreach n,$(SES_NAMES),$(B)/sesoyna_$(n).bin)
 	python3 ../tools/sesdinle.py $(SES_NAMES)
 
 # Games on the cartridge: NAME:players:binary[:icon[:load address, hex]] ('*' = the launcher, started by the boot ROM)
-CART_GAMES = "*AMIRAL 64:1:$(B)/game_launcher.bin:0:0400" "KRISTAL OCAK:1:$(B)/game_kristal.bin:1:0400" "BLOK YAGMURU:1:$(B)/game_blok.bin:5:0400" "TILSIM:1:$(B)/game_tilsim.bin:6:0400" "YILDIZ MUHAFIZI:1:$(B)/game_yildiz.bin:2:0400" "FITIL ARENASI:2-4:$(B)/game_fitil.bin:3:0400" "MAHALLE OLIMPIYATI:1-4:$(B)/game_olimpiyat.bin:4:0400" "KORIDOR 64:1:$(B)/game_koridor.bin:7:0400" "ALTIN KANCA:1-2:$(B)/game_altin.bin:9:0400"
+CART_GAMES = "*AMIRAL 64:1:$(B)/game_launcher.bin:0:0400" "KRISTAL OCAK:1:$(B)/game_kristal.bin:1:0400" "BLOK YAGMURU:1:$(B)/game_blok.bin:5:0400" "TILSIM:1:$(B)/game_tilsim.bin:6:0400" "YILDIZ MUHAFIZI:1:$(B)/game_yildiz.bin:2:0400" "FITIL ARENASI:2-4:$(B)/game_fitil.bin:3:0400" "MAHALLE OLIMPIYATI:1-4:$(B)/game_olimpiyat.bin:4:0400" "KORIDOR 64:1:$(B)/game_koridor.bin:7:0400" "DORUKUN YOLCULUGU:1:$(B)/game_doruk.bin:8:0400" "ALTIN KANCA:1-2:$(B)/game_altin.bin:9:0400"
 # the jukebox: the music of the games for the launcher's MUZIK KUTUSU, one block after the launcher's extra data
 # (tools/jukebox.py; add a game by adding TAG=name here, the launcher shows its songs and reads them from the cartridge)
-JUKEBOX = KRISTAL=kristal BLOK=blok TILSIM=tilsim YILDIZ=yildiz FITIL=fitil OLIMPIYAT=olimpiyat KORIDOR=koridor ALTIN=altin
+JUKEBOX = KRISTAL=kristal BLOK=blok TILSIM=tilsim YILDIZ=yildiz FITIL=fitil OLIMPIYAT=olimpiyat KORIDOR=koridor DORUK=doruk ALTIN=altin
 JUKEBOX_SES = $(foreach t,$(JUKEBOX),games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
 $(B)/game_launcher.bin.dat: $(JUKEBOX_SES) lib/ortak.ses ../tools/jukebox.py ../tools/sesc.py | $(B)
 	python3 ../tools/jukebox.py $@ --base 0x9A00 --max 0x1000 $(foreach t,$(JUKEBOX),$(word 1,$(subst =, ,$(t)))=games/$(word 2,$(subst =, ,$(t)))/muzik.ses)
-CART_BINS = $(B)/game_launcher.bin $(B)/game_kristal.bin $(B)/game_blok.bin $(B)/game_tilsim.bin $(B)/game_yildiz.bin $(B)/game_fitil.bin $(B)/game_olimpiyat.bin $(B)/game_koridor.bin $(B)/game_altin.bin
+CART_BINS = $(B)/game_launcher.bin $(B)/game_kristal.bin $(B)/game_blok.bin $(B)/game_tilsim.bin $(B)/game_yildiz.bin $(B)/game_fitil.bin $(B)/game_olimpiyat.bin $(B)/game_koridor.bin $(B)/game_doruk.bin $(B)/game_altin.bin
 # test cartridge (menu tests, tb_boot): two tiny games that report on SYS_TEST
 TEST_GAMES = "TEST OYUN A:1:$(B)/gametest_A.bin" "TEST OYUN B:2-4:$(B)/gametest_B.bin"
 TEST_BINS = $(B)/gametest_A.bin $(B)/gametest_B.bin

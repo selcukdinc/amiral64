@@ -41,6 +41,7 @@ def run(k, frames, pad=None, shot=None):
 # ---------------------------------------------------------------- section runner
 # The tests below are cut into sections by "#@ name" lines. `T=a,b python3 test_sw.py` (make -C sw test T=a,b)
 # runs only the named sections; the "common" one (helpers) always runs. No T: everything.
+OPT_IN = ("doruk_tum",)
 def run_sections():
     src = open(__file__).read().split("\n")
     marks = [i for i, l in enumerate(src) if l.startswith("#@ ")]
@@ -53,6 +54,8 @@ def run_sections():
         sys.exit(f"unknown section(s) {bad}; sections: {', '.join(n for n in names if n != 'common')}")
     for name, a, b in chunks:
         if want and name != "common" and name not in want:
+            continue
+        if not want and name in OPT_IN:                  # slow sections run only when named in T
             continue
         # the line numbers of tracebacks stay those of the file
         exec(compile("\n" * a + "\n".join(src[a:b]), __file__, "exec"), globals())
@@ -2008,3 +2011,136 @@ for seq, want in (((0x04, 0x04, 0x80), 2), ((0x40,), 0), ((0x10,), 0)):
     for m in seq: press(m)
     run(k, 4)
     check(f"lib: durak result {want} for {[hex(m) for m in seq]}", peek(k, S, "res") == want and peek(k, S, "done") == 20, peek(k, S, "res"))
+
+#@ doruk
+# ---------------------------------------------------------------- Doruk'un Yolculugu (games/doruk)
+from doruk_bot import Bot
+def load_doruk(world=1, stage=1):
+    k, S = load_low("doruk")
+    k.ram[S["_dev_skip"]] = 1                      # straight into the level (no title, story or map)
+    k.ram[S["_world"]] = world; k.ram[S["_stage"]] = stage
+    return k, S
+k, S = load_doruk()
+check("doruk: fits below $8000 (loads at $0400)", len(rom("game_doruk.bin")) <= 0x7C00, len(rom("game_doruk.bin")))
+run(k, 60, shot="doruk_start.png")
+txt = screen_text(k)
+check("doruk: level 1-1 is up with its HUD", "PUAN" in txt and "SURE" in txt and "D1-1" in txt and peek(k, S, "lvl_w", size=2) == 112, txt)
+check("doruk: Doruk stands on the ground at the start", peek(k, S, "hvy") in (0, 3) and k.rd(0x300) < 240 and peek(k, S, "hy16", size=2) >> 4 == 168, f"hy={peek(k, S, 'hy16', size=2) >> 4}")
+hx0 = peek(k, S, "hx16", size=2)
+k.pads[0] = 0x01; run(k, 30); k.pads[0] = 0
+check("doruk: right runs, the camera follows later", peek(k, S, "hx16", size=2) > hx0 + 16 * 15, (hx0, peek(k, S, "hx16", size=2)))
+run(k, 20)
+check("doruk: friction brings him to a stop", peek(k, S, "hvx") == 0)
+def jump_height(hold):
+    y0 = peek(k, S, "hy16", size=2) >> 4
+    k.pads[0] = 0x80; top = y0
+    for f in range(hold):
+        run(k, 1); top = min(top, peek(k, S, "hy16", size=2) >> 4)
+    k.pads[0] = 0
+    for f in range(60):
+        run(k, 1); top = min(top, peek(k, S, "hy16", size=2) >> 4)
+    return y0 - top
+run(k, 30)
+tap, full = jump_height(3), jump_height(40)
+check("doruk: a held jump is higher than a tap (variable jump)", full > tap + 8 and 24 <= full <= 40, (tap, full))
+check("doruk: he lands again (back on the ground line)", peek(k, S, "hy16", size=2) >> 4 == 168 and peek(k, S, "hvy") in (0, 3), peek(k, S, "hy16", size=2) >> 4)
+# the bot plays the whole level with only the pad
+k, S = load_doruk()
+bot = Bot(os.path.join(HERE, "../games/doruk/levels/1-1.txt"))
+s8 = lambda v: v - 256 if v > 127 else v
+cleared = None
+run(k, 60)                                               # (the art is read from the cartridge first: the loop starts after ~40 frames)
+loops0 = peek(k, S, "loops", size=2)
+for f in range(3500):
+    en = [(peek(k, S, "e_type", i), peek(k, S, "e_x16", 2 * i, 2) >> 4, peek(k, S, "e_y16", 2 * i, 2) >> 4, peek(k, S, "e_state", i)) for i in range(12)]
+    st = {"hx": peek(k, S, "hx16", size=2) >> 4, "hy": peek(k, S, "hy16", size=2) >> 4, "vy": s8(peek(k, S, "hvy")),
+          "on_ground": peek(k, S, "on_ground"), "enemies": [e for e in en if e[0]]}
+    k.pads[0] = bot.decide(st)
+    run(k, 1, shot="doruk_bot_mid.png" if f == 900 else None)
+    if peek(k, S, "state") == 2:
+        cleared = f; break
+nloops = peek(k, S, "loops", size=2) - loops0
+run(k, 30, shot="doruk_clear.png")
+banner = [k.rd(0x300 + 4 * i) for i in range(40, 51)]
+check("doruk: BOLUM TAMAM stands in the middle of the screen in sprite letters (both words)", peek(k, S, "banner_on") == 1 and sum(1 for i in range(40, 51) if k.rd(0x300 + 4 * i) == 88) == 10, banner)
+score_at_clear = peek(k, S, "score", size=2)
+run(k, 700)
+check("doruk: the remaining time is counted into the score at the bell", peek(k, S, "lvl_time", size=2) == 0 and peek(k, S, "score", size=2) > score_at_clear + 1000, (score_at_clear, peek(k, S, "score", size=2)))
+check("doruk: the main loop runs every frame while the bot plays (jumps, enemies, scrolling)", cleared is not None and nloops >= (cleared + 1) * 0.98, (nloops, cleared))
+check("doruk: the bot plays level 1-1 to the bell with the pad", cleared is not None and k.test == 0xF1, f"frame {cleared} hx={peek(k, S, 'hx16', size=2) >> 4}")
+check("doruk: on the way he collected fireflies, scored and kept a life", peek(k, S, "flies", size=2) >= 4 and peek(k, S, "score", size=2) >= 100 and peek(k, S, "lives") == 3,
+      (peek(k, S, "flies", size=2), peek(k, S, "score", size=2), peek(k, S, "lives")))
+
+# music and effects: the world's song on the channels, a jump and a hammer swing add their own sounds
+k, S = load_doruk(2, 1)
+k.apu_log = []
+run(k, 240)
+dchreg = lambda c: 0x16 if c == 4 else 4 * c + 2
+live = [c for c in range(5) if any(r == dchreg(c) and v & 15 for _, r, v in k.apu_log)]
+check("doruk: the cave song plays on the square, triangle and noise channels", {0, 2, 3} <= set(live), live)
+k.apu_log = []
+k.pads[0] = 0x80; run(k, 6); k.pads[0] = 0x40; run(k, 4); k.pads[0] = 0; run(k, 20)
+check("doruk: a jump and a hammer swing make sound effects (the effect channels are written)", len(k.apu_log) > 10, len(k.apu_log))
+# the title, the story, the map and the save (all by the pad)
+def dtap(mask, after=4):
+    k.pads[0] = mask; run(k, 2); k.pads[0] = 0; run(k, after)
+k, S = load_low("doruk")
+run(k, 200, shot="doruk_title.png")
+txt = screen_text(k)
+check("doruk: the title screen has START and the best scores", "START" in txt and "AMI" in txt and "MUR" in txt, txt)
+dtap(0x10, after=200)
+run(k, 100, shot="doruk_intro.png")
+txt = screen_text(k)
+check("doruk: the intro story is typed into a box", "PINARKOY" in txt, txt)
+for i in range(60):
+    dtap(0x80, after=24)
+    if "DUNYA HARITASI" in screen_text(k): break
+run(k, 40, shot="doruk_map.png")
+txt = screen_text(k)
+check("doruk: after the intro the world map offers only the first world", "DUNYA HARITASI" in txt and "PINAR" in txt and txt.count("-----") == 3, txt)
+dtap(0x80, after=150)
+run(k, 120, shot="doruk_world1.png")
+check("doruk: the world opens with its story page", "PINAR ORMANI" in screen_text(k), screen_text(k))
+for i in range(40):
+    dtap(0x80, after=24)
+    if k.test == 0xF0: break
+run(k, 60)
+check("doruk: A through the story starts level 1-1", k.test == 0xF0 and "D1-1" in screen_text(k) and peek(k, S, "world") == 1 and peek(k, S, "stage") == 1, screen_text(k))
+# a saved game: all four worlds open, the intro is skipped
+k, S = load_low("doruk")
+k.ram[0x2F8:0x2FC] = bytes([ord("D"), ord("U"), 4, 4 ^ 0x5A])
+run(k, 120); dtap(0x10, after=300)
+txt = screen_text(k)
+check("doruk: a save with four open worlds goes straight to the map and shows all four", "DUNYA HARITASI" in txt and "-----" not in txt and "CURUK" in txt, txt)
+dtap(0x02, after=10); dtap(0x02, after=10); dtap(0x80, after=200)
+run(k, 100, shot="doruk_world2.png")
+check("doruk: Left twice picks the second world and opens its story page", "YANKI MAGARALARI" in screen_text(k), screen_text(k))
+# the demo: left alone on the title, level 1-1 plays itself from the recorded pad, a button ends it
+k, S = load_low("doruk")
+run(k, 1500)
+x0 = peek(k, S, "hx16", size=2)
+run(k, 300, shot="doruk_demo.png")
+check("doruk: left alone on the title the demo plays level 1-1 by itself", peek(k, S, "demo_on") == 1 and "D1-1" in screen_text(k) and peek(k, S, "hx16", size=2) > x0 + 16 * 8, (x0, peek(k, S, "hx16", size=2)))
+dtap(0x10, after=200)
+check("doruk: a button ends the demo (the title again)", peek(k, S, "demo_on") == 0 and "START" in screen_text(k), screen_text(k))
+# the bosses: the bot walks to each stage 4 and beats the boss in its arena
+for w in (1, 2, 3, 4):
+    k, S = load_doruk(w, 4)
+    won = None
+    for f in range(6000):
+        en = [(peek(k, S, "e_type", i), peek(k, S, "e_x16", 2 * i, 2) >> 4, peek(k, S, "e_y16", 2 * i, 2) >> 4, peek(k, S, "e_state", i)) for i in range(14)]
+        st = {"hx": peek(k, S, "hx16", size=2) >> 4, "hy": peek(k, S, "hy16", size=2) >> 4, "vy": (lambda v: v - 256 if v > 127 else v)(peek(k, S, "hvy")),
+              "on_ground": peek(k, S, "on_ground"), "enemies": [e for e in en if e[0]]}
+        if f == 0: bot = Bot(os.path.join(HERE, f"../games/doruk/levels/{w}-4.txt"))
+        k.pads[0] = bot.decide(st)
+        run(k, 1, shot=f"doruk_boss{w}.png" if f == 2000 + 150 * w else None)
+        if peek(k, S, "state") == 2: won = f; break
+    check(f"doruk: the bot beats the world {w} boss and rings the bell", won is not None and peek(k, S, "boss_alive") == 0, (won, peek(k, S, "boss_alive")))
+
+#@ doruk_tum
+# every Doruk level played to the bell by the bot (slow: about a minute a level; run with T=doruk_tum)
+import doruk_scan
+for w in range(1, 5):
+    for st in range(1, 5):
+        res = doruk_scan.play(w, st, 6000)
+        check(f"doruk: the bot plays level {w}-{st} to the bell", res[0] is not None, res)
