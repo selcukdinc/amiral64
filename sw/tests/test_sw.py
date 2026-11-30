@@ -551,29 +551,267 @@ for i, name in enumerate(sorted(os.listdir(LV))):
           f"state={st()} after {done}/{len(moves)} moves, gems={peek(k, S, 'gems')}, at ({hx()},{hy()})")
 
 #@ yildiz
-k, S = load_game("yildiz")
-check("yildiz: fits in 20 KB", len(rom("game_yildiz.bin")) <= 0x5000)
-run(k, 10, shot="yildiz_title.png")
-check("yildiz: title screen", "YILDIZ MUHAFIZI" in screen_text(k))
-hold(k, 0x80, 2)
-f0 = peek(k, S, "frame_count")
-loops0 = k.rd(S["_starx"]) if "_starx" in S else None
-# fly up and down firing for 20 seconds
-for t in range(20):
-    hold(k, 0x80 | (0x08 if t % 2 else 0x04), 28)
-run(k, 1, shot="yildiz_play.png")
-check("yildiz: enemies shot down", peek(k, S, "score", size=2) >= 40, f"score={peek(k, S, 'score', size=2)}")
-k.wr(S["_score"], 450 & 255); k.wr(S["_score"] + 1, 450 >> 8)
-run(k, 3)
-check("yildiz: waves advance with the score", peek(k, S, "wave", size=2) >= 3, f"wave={peek(k, S, 'wave', size=2)}")
-check("yildiz: sprites on screen", sum(1 for i in range(64) if k.ppu.vram[0x5200 + 4 * i] < 240) >= 2)
-# the game loop must keep up with 60 frames per second (starx counts main loop passes)
-k.pads[0] = 0x80
-l0 = peek(k, S, "starx")
-run(k, 120)
-loops = (peek(k, S, "starx") - l0) & 255
-check("yildiz: game loop keeps up with 60 fps", loops >= 115, f"{loops} loops in 120 frames")
+# Yildiz Muhafizi v2 runs from $0400 with code and data in the extra data; the test variables are globals.
+k, S = load_low("yildiz")
+check("yildiz: fits below $8000 and the extra data in 17 KB",
+      len(rom("game_yildiz.bin")) <= 0x7C00 and len(rom("game_yildiz.bin.ek")) <= 0x4400,
+      f"{len(rom('game_yildiz.bin'))} + {len(rom('game_yildiz.bin.ek'))}")
+def yw(name, v, size=1, off=0):
+    for i in range(size): k.wr(S["_" + name] + off + i, (v >> (8 * i)) & 255)
+def yr(name, size=1, off=0):
+    return peek(k, S, name, off, size)
+def ys(name, off=0, size=1):                     # signed
+    v = peek(k, S, name, off, size)
+    return v - (1 << (8 * size)) if v >> (8 * size - 1) else v
+EN_SAUCER, EN_DART, EN_MINE, EN_KAMI, EN_TURRET, EN_SHIELD, EN_ROCK, EN_ROCKS, EN_LAYER = range(1, 10)
+def spawn(slot, typ, x, y, hp=None, mode=0):
+    yw("en_type", typ, 1, slot); yw("en_hp", hp if hp is not None else {1: 1, 2: 1, 3: 3, 4: 1, 5: 3, 6: 3, 7: 4, 8: 1, 9: 4}[typ], 1, slot)
+    yw("en_t", 0, 1, slot); yw("en_mode", mode, 1, slot); yw("en_drop", 0, 1, slot); yw("en_fl", 0, 1, slot)
+    yw("en_x", x * 4, 2, 2 * slot); yw("en_y", y * 4, 2, 2 * slot); yw("en_base", y * 4, 2, 2 * slot)
+def start_sector(n, boss=0):
+    yw("dbg_boss", boss); yw("dbg_sector", n)
+    for _ in range(600):
+        run(k, 1)
+        if "SEKTOR" in screen_text(k) and yr("sector") == n - 1: break
+    run(k, 5)
+def in_play(maxf=900):
+    for _ in range(maxf):
+        run(k, 1)
+        if yr("dirty") == 0 and "DALGA" in screen_text(k): return True
+    return False
+
+run(k, 180, shot="yildiz_title.png")
+check("yildiz: title with the score table", "SON GALAKSI" in screen_text(k) and "REKOR TABLOSU" in screen_text(k) and "AMI" in screen_text(k)
+      and "SPACE/ENTER" in screen_text(k), screen_text(k))
+hold(k, 0x10, 2); run(k, 330, shot="yildiz_story.png")
+check("yildiz: the story is told", "ANA GEMI DORT SEKTORU" in screen_text(k) and "SON UMUT" in screen_text(k), screen_text(k))
+
+# every sector can be started directly: its card, then the sector's own sky
+for n in (1, 2, 3, 4):
+    k, S = load_low("yildiz"); run(k, 120)
+    yw("dbg_sector", n)
+    for _ in range(400):
+        run(k, 1)
+        if yr("sector") == n - 1 and any(nm in screen_text(k) for nm in ("ASTEROIT", "MOR BULUTSU", "MADEN ISTASYONU", "ANA GEMI")): break
+    run(k, 70, shot=f"yildiz_card{n}.png")
+    name = ("ASTEROIT KUSAGI", "MOR BULUTSU", "MADEN ISTASYONU", "ANA GEMI")[n - 1]
+    check(f"yildiz: sector {n} card shows its name", name in screen_text(k) and yr("sector") == n - 1, screen_text(k))
+    for _ in range(400):
+        run(k, 1)
+        if yr("dirty") == 0 and "DALGA" in screen_text(k): break
+    run(k, 20)
+    check(f"yildiz: sector {n} begins (score line, dalga 1)", "SEKTOR" in screen_text(k) and "DALGA" in screen_text(k), screen_text(k))
+    check(f"yildiz: sector {n} uses its own backdrop colour", (k.ppu.vram[0x5000] | k.ppu.vram[0x5001] << 8) in (0x001, 0x103, 0x012, 0x200) and yr("sector") == n - 1)
+
+# --- sector 1 in detail
+k, S = load_low("yildiz"); run(k, 120)
+yw("dbg_sector", 1)
+check("yildiz: play", in_play(), screen_text(k))
+check("yildiz: the first ship, three bombs", yr("lives") == 3 and yr("bombs") == 3 and yr("weapon") == 0)
+k.pads[0] = 0x80                                         # hold A: auto fire
+run(k, 100, shot="yildiz_play1.png")
+check("yildiz: shots fly", sum(yr("sh_on", 1, i) for i in range(12)) >= 2, [yr("sh_on", 1, i) for i in range(12)])
+# a saucer right in the line of fire is shot down and counts for the chain
+px, py = yr("px", 2), yr("py", 2)
+spawn(0, EN_SAUCER, px + 70, py)
+yw("en_base", (py) * 4, 2, 0)
+sc0 = yr("score", 2)
+run(k, 40)
+check("yildiz: a saucer is shot down for points", yr("score", 2) > sc0, f"score {sc0} -> {yr('score', 2)}")
+check("yildiz: the chain counts", yr("chain") >= 1, yr("chain"))
 k.pads[0] = 0
+# the shielded ship is hit only from behind
+yw("invuln", 250)
+spawn(1, EN_SHIELD, px + 60, py, mode=0)
+yw("en_a", 0, 1, 1)                                       # turns round only at the far left: its front is to the player for now
+hp0 = yr("en_hp", 1, 1)
+k.pads[0] = 0x80; run(k, 30); k.pads[0] = 0
+check("yildiz: a shielded ship's front takes no damage", yr("en_type", 1, 1) == EN_SHIELD and yr("en_hp", 1, 1) == hp0, f"hp {hp0} -> {yr('en_hp', 1, 1)}")
+yw("en_mode", 1, 1, 1)                                    # turned round: its back is to the player
+yw("en_x", (px + 60) * 4, 2, 2); yw("en_y", py * 4, 2, 2)
+k.pads[0] = 0x80; run(k, 30); k.pads[0] = 0
+check("yildiz: from behind it can be hurt", yr("en_type", 1, 1) == 0 or yr("en_hp", 1, 1) < hp0)
+# splitting asteroid: two small rocks
+yw("invuln", 250)
+for i in range(9): yw("en_type", 0, 1, i)
+spawn(0, EN_ROCK, px + 70, py, hp=1)
+k.pads[0] = 0x80; run(k, 40); k.pads[0] = 0
+smalls = sum(1 for i in range(9) if yr("en_type", 1, i) == EN_ROCKS)
+check("yildiz: a big asteroid splits in two", smalls == 2, f"{smalls} small rocks")
+
+# --- power-ups
+def give(kind, x=None, y=None):
+    yw("pu_on", 1, 1, 0); yw("pu_kind", kind, 1, 0); yw("pu_t", 0, 1, 0)
+    yw("pu_x", yr("px", 2) if x is None else x, 2, 0); yw("pu_y", yr("py", 2) if y is None else y, 2, 0)
+for i in range(9): yw("en_type", 0, 1, i)
+for i in range(10): yw("eb_on", 0, 1, i)
+yw("invuln", 250)
+give(0); run(k, 3)
+check("yildiz: weapon power-up: double shot", yr("weapon") == 1 and yr("pu_on") == 0)
+give(1); run(k, 3); check("yildiz: speed power-up", yr("spdlv") == 1)
+give(2); run(k, 3); check("yildiz: shield power-up", yr("shield") == 1)
+give(3); run(k, 3); check("yildiz: satellite power-up", yr("nopt") == 1)
+give(4); run(k, 3); check("yildiz: bomb power-up", yr("bombs") == 4)
+yw("weapon", 2); yw("cool", 0); k.pads[0] = 0x80; run(k, 4); k.pads[0] = 0
+vy = sorted(ys("sh_vy", i) for i in range(12) if yr("sh_on", 1, i))
+check("yildiz: weapon level 2 fires a three-way fan", -2 in vy and 2 in vy and 0 in vy, vy)
+for i in range(12): yw("sh_on", 0, 1, i)
+yw("weapon", 3); yw("cool", 0); k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
+check("yildiz: weapon level 3 fires piercing lasers", any(yr("sh_on", 1, i) and yr("sh_kind", 1, i) for i in range(12)))
+run(k, 3, shot="yildiz_weapons.png")
+# a laser goes through a row of enemies
+for i in range(9): yw("en_type", 0, 1, i)
+for i in range(12): yw("sh_on", 0, 1, i)
+px, py = yr("px", 2), yr("py", 2)
+for i in range(3): spawn(i, EN_DART, px + 60 + 40 * i, py, hp=1)
+yw("invuln", 250)
+yw("cool", 0); k.pads[0] = 0x80; run(k, 6); k.pads[0] = 0
+yw("cool", 99)
+run(k, 40)
+dead = sum(1 for i in range(3) if yr("en_type", 1, i) == 0)
+check("yildiz: a laser pierces several enemies", dead >= 2, f"{dead} of 3 down")
+yw("cool", 0)
+
+# --- smart bomb
+for i in range(9): yw("en_type", 0, 1, i)
+for i in range(3): spawn(i, EN_SAUCER, 200 + 30 * i, 80 + 30 * i)
+yw("eb_on", 1, 1, 0); yw("eb_x", 800, 2, 0); yw("eb_y", 400, 2, 0); yw("eb_vx", 0, 1, 0); yw("eb_vy", 0, 1, 0)
+b0 = yr("bombs")
+k.pads[0] = 0x40; run(k, 2); k.pads[0] = 0
+white = (k.ppu.vram[0x5000] | k.ppu.vram[0x5001] << 8)
+cleared = all(yr("en_type", 1, i) == 0 for i in range(9)) and yr("eb_on") == 0
+run(k, 1, shot="yildiz_bomb.png")
+run(k, 14)                                                 # (the flash holds the game for a few frames)
+check("yildiz: the smart bomb wipes the screen", b0 == yr("bombs") + 1 and cleared, f"bombs {b0} -> {yr('bombs')}")
+check("yildiz: the bomb flashes the screen white", white >= 0xAAA, hex(white))
+
+# --- getting hit: shield, then a life
+yw("invuln", 0); yw("shield", 1); yw("pdead", 0)
+px, py = yr("px", 2), yr("py", 2)
+yw("eb_on", 1, 1, 0); yw("eb_x", (px + 4) * 4, 2, 0); yw("eb_y", (py + 4) * 4, 2, 0); yw("eb_vx", 0, 1, 0); yw("eb_vy", 0, 1, 0)
+run(k, 2)
+check("yildiz: the shield takes one hit", yr("shield") == 0 and yr("lives") == 3)
+yw("invuln", 0)
+yw("eb_on", 1, 1, 0); yw("eb_x", (px + 4) * 4, 2, 0); yw("eb_y", (py + 4) * 4, 2, 0)
+run(k, 2, shot="yildiz_hit.png")
+check("yildiz: a hit costs a ship and a weapon level, the chain ends", yr("lives") == 2 and yr("weapon") == 2 and yr("chain") == 0, f"lives {yr('lives')} weapon {yr('weapon')}")
+run(k, 100)
+check("yildiz: the new ship appears, protected for a while", yr("pdead") == 0 and yr("invuln") > 0)
+
+# --- the frame budget in a crowded, busy moment
+yw("invuln", 250)
+for i in range(9): spawn(i, EN_SAUCER if i % 2 else EN_DART, 120 + 20 * i, 40 + 20 * i)
+for i in range(10):
+    yw("eb_on", 1, 1, i); yw("eb_kind", i & 1, 1, i); yw("eb_x", (200 + i * 10) * 4, 2, 2 * i); yw("eb_y", (30 + 20 * i) * 4, 2, 2 * i)
+    yw("eb_vx", 0xFE, 1, i); yw("eb_vy", 1, 1, i)
+yw("weapon", 2); yw("nopt", 2); yw("invuln", 250)
+for i in range(3): yw("par_life", 18, 1, i)
+k.pads[0] = 0x80 | 0x08
+l0 = yr("dbg_loops")
+run(k, 120)
+loops = (yr("dbg_loops") - l0) & 255
+check("yildiz: the main loop keeps up with 60 fps in a crowd", loops >= 117, f"{loops} passes in 120 frames")
+k.pads[0] = 0
+
+# --- game over: continue screen, then the high score entry
+yw("lives", 0); yw("pdead", 1)
+yw("score", 3100, 2)
+for _ in range(200):
+    run(k, 1)
+    if "OYUN BITTI" in screen_text(k): break
+check("yildiz: game over offers a continue", "OYUN BITTI" in screen_text(k) and "DEVAM?" in screen_text(k), screen_text(k))
+run(k, 1, shot="yildiz_continue.png")
+hold(k, 0x80, 2)                                           # continue
+for _ in range(500):
+    run(k, 1)
+    if yr("lives") == 3 and yr("pdead") == 0 and "DALGA" in screen_text(k): break
+check("yildiz: continuing gives three ships again, one continue less", yr("lives") == 3 and yr("continues") == 1, f"{yr('lives')} {yr('continues')}")
+yw("continues", 0); yw("lives", 0); yw("pdead", 1); yw("invuln", 0)
+for _ in range(1500):
+    run(k, 1)
+    if "YENI REKOR!" in screen_text(k): break
+check("yildiz: no continues left: the high score entry for a good score", "YENI REKOR!" in screen_text(k), screen_text(k))
+run(k, 40)
+hold(k, 0x08, 2); hold(k, 0x01, 2); hold(k, 0x08, 2); run(k, 1, shot="yildiz_rekor.png")
+hold(k, 0x80, 2); hold(k, 0x80, 2)
+for _ in range(300):
+    run(k, 1)
+    if "REKOR TABLOSU" in screen_text(k): break
+run(k, 40, shot="yildiz_rekor2.png")
+slot = 0x210 + 19 * 3
+puan = k.rd(slot + 4) | k.rd(slot + 5) << 8 | k.rd(slot + 6) << 16
+check("yildiz: the new score is first in the shared table (slot 3)", puan == 31000 and 32 <= k.rd(slot + 1) < 96, f"{puan} {k.rd(slot + 1)}")
+
+# --- bosses: every sector's boss comes, has phases, can be beaten, then the results
+names = ("TAS DEV", "HAYALET", "MADENCI", "ANA GEMI")
+for n in (1, 2, 3, 4):
+    k, S = load_low("yildiz"); run(k, 120)
+    yw("dbg_boss", 1); yw("dbg_sector", n)
+    for _ in range(700):
+        run(k, 1)
+        if yr("bs_on") and yr("bs_type") == n - 1: break
+    check(f"yildiz: boss {n} arrives after the warning", yr("bs_on") == 1 and yr("bs_type") == n - 1)
+    run(k, 140, shot=f"yildiz_boss{n}.png")
+    check(f"yildiz: boss {n}: name and health bar on the score line", names[n - 1] in screen_text(k) and yr("bs_hp", 2) > 20)
+    mx = yr("bs_max", 2)
+    yw("invuln", 250)
+    yw("bs_hp", mx * 2 // 3 - 1, 2); run(k, 4)
+    ph1 = yr("bs_phase")
+    run(k, 60, shot=f"yildiz_boss{n}_p2.png")
+    yw("bs_hp", mx // 3 - 1, 2); run(k, 4)
+    ph2 = yr("bs_phase")
+    check(f"yildiz: boss {n} changes its phases", (ph1, ph2) == (1, 2), (ph1, ph2))
+    # it shoots in its phases
+    run(k, 120)
+    check(f"yildiz: boss {n} shoots", yr("eb_on") + sum(yr("eb_on", 1, i) for i in range(1, 10)) >= 1)
+    # a shot into its weak point hurts
+    hp0 = yr("bs_hp", 2)
+    core = {1: (5, 16, 18, 16), 2: (5, 15, 18, 18), 3: (18, 17, 14, 14), 4: (5, 22, 20, 20)}[n]
+    for _try in range(8):                                   # the boss moves: aim again from where it is now
+        run(k, 1)
+        bx, by = yr("bs_x", 2), yr("bs_y", 2)
+        for i in range(12): yw("sh_on", 0, 1, i)
+        yw("sh_on", 1, 1, 0); yw("sh_kind", 0, 1, 0); yw("sh_vy", 0, 1, 0)
+        yw("sh_x", bx + core[0] + core[2] // 2 - 18, 2, 0); yw("sh_y", by + core[1] + core[3] // 2 - 8, 2, 0)
+        run(k, 1)
+        if yr("bs_hp", 2) < hp0: break
+    check(f"yildiz: a shot into boss {n}'s weak point hurts it", yr("bs_hp", 2) < hp0, f"{hp0} -> {yr('bs_hp', 2)}")
+    # the rest of the body only stops the shot
+    run(k, 1)
+    hp0 = yr("bs_hp", 2)
+    bx, by = yr("bs_x", 2), yr("bs_y", 2)
+    yw("sh_on", 1, 1, 0); yw("sh_x", bx - 4, 2, 0); yw("sh_y", by + 2, 2, 0)
+    run(k, 3)
+    check(f"yildiz: the body of boss {n} is armoured", yr("bs_hp", 2) == hp0 and yr("sh_on", 1, 0) == 0, f"{hp0} -> {yr('bs_hp', 2)}")
+    yw("bs_hp", 0, 2)                                       # beaten
+    run(k, 45, shot=f"yildiz_boss{n}_dead.png")
+    run(k, 85)
+    for _ in range(600):
+        run(k, 1)
+        if "ISABET ORANI" in screen_text(k): break
+    run(k, 200, shot=f"yildiz_sonuc{n}.png")
+    check(f"yildiz: beating boss {n} brings the results", "ISABET ORANI" in screen_text(k) and "TOPLANAN GUC" in screen_text(k) and "BOSS SURESI" in screen_text(k), screen_text(k))
+    hold(k, 0x10, 2)
+    for _ in range(400):
+        run(k, 1)
+        if n < 4 and "SEKTOR %d" % (n + 1) in screen_text(k) or n == 4 and "ANA GEMI DUSTU" in screen_text(k): break
+    if n == 4:
+        run(k, 300, shot="yildiz_ending.png")
+        check("yildiz: after the last boss the ending", "ANA GEMI DUSTU" in screen_text(k) or "SENIN SAYENDE" in screen_text(k), screen_text(k))
+    else:
+        check(f"yildiz: after sector {n} comes sector {n + 1}", yr("sector") == n and yr("score", 2) > 0, f"sector {yr('sector')}")
+
+# --- pause and the menu
+k, S = load_low("yildiz"); run(k, 120)
+yw("dbg_sector", 1)
+in_play()
+hold(k, 0x10, 2); run(k, 3)
+check("yildiz: Start pauses", "DURAKLATILDI" in screen_text(k))
+hold(k, 0x10, 2); run(k, 3)
+check("yildiz: Start goes on", "DURAKLATILDI" not in screen_text(k))
+k.keys[0x76 >> 3] |= 1 << (0x76 & 7)                       # Esc
+run(k, 3)
+check("yildiz: Esc leaves the game (the boot ROM runs again)", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
 #@ fitil
 k, S = load_game("fitil")
@@ -1051,11 +1289,11 @@ def plays_music(k, S, frames=120):
     run(k, frames)
     loud = {r >> 2 for f, r, v in k.apu_log if r < 16 and (r & 3) == 2 and v & 15}
     return k.rd(S["_ses_playing"]) == 1 and len(loud) >= 2, loud
-for g, low in (("blok", 0), ("yildiz", 0), ("fitil", 0), ("olimpiyat", 0), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
+for g, low in (("blok", 0), ("yildiz", 1), ("fitil", 0), ("olimpiyat", 0), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
     k, S = load_low(g) if low else load_game(g)
     ok, loud = plays_music(k, S)
     check(f"{g}: its title music plays (channels {sorted(loud)})", ok)
-    check(f"{g}: no old k_sfx effects linked", "_sfx_std_blip" not in S)
+    check(f"{g}: no old k_sfx effects linked", g == "yildiz" or "_sfx_std_blip" not in S)       # (yildiz: the shared high score screen uses k_sfx)
 k, S = load_low("tilsim")
 ek = rom("game_tilsim.bin.ek")
 run(k, 5)

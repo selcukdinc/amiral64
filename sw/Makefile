@@ -27,7 +27,7 @@ $(B)/koridor/art.h: games/koridor/art.txt ../tools/gfx.py
 	mkdir -p $(dir $@)
 	python3 ../tools/gfx.py $< $@ --tile-base 208
 # games short of room keep their graphics run-length packed (k_vunpack)
-RLE_GAMES = tilsim kristal
+RLE_GAMES = tilsim kristal yildiz
 $(addprefix $(B)/,$(addsuffix /art.h,$(RLE_GAMES))): $(B)/%/art.h: games/%/art.txt ../tools/gfx.py
 	mkdir -p $(dir $@)
 	python3 ../tools/gfx.py $< $@ --rle
@@ -79,10 +79,12 @@ $(addprefix $(B)/,$(addsuffix .o,$(NEWLIB))): $(B)/%.o: lib/%.c lib/%.h lib/kons
 $(B)/konsolx.lib: $(B)/bigtext.o $(B)/vunpack.o $(B)/ses.o $(B)/ses_std.o $(B)/ksfx.o $(B)/ek.o $(B)/fadeapply.o $(addprefix $(B)/,$(addsuffix .o,$(NEWLIB)))
 	rm -f $@; ar65 a $@ $^
 # games bigger than 20 KB load at $0400 instead of $9000 (game_c_low.cfg; the cartridge entry says where)
-LOW_GAMES = tilsim koridor kristal
+LOW_GAMES = tilsim koridor kristal yildiz
 # games whose music goes to the cartridge's extra data (game_c_ek.cfg: read in by k_ek_yukle at $B000)
-EK_GAMES = tilsim kristal
-GAME_CFG = $(if $(filter $(1),$(EK_GAMES)),game_c_ek.cfg,$(if $(filter $(1),$(LOW_GAMES)),game_c_low.cfg,game_c.cfg))
+EK_GAMES = tilsim kristal yildiz
+# the biggest: the extra data is 16 KB at $9000 and holds code too (game_c_ekc.cfg)
+EKC_GAMES = yildiz
+GAME_CFG = $(if $(filter $(1),$(EKC_GAMES)),game_c_ekc.cfg,$(if $(filter $(1),$(EK_GAMES)),game_c_ek.cfg,$(if $(filter $(1),$(LOW_GAMES)),game_c_low.cfg,game_c.cfg)))
 # extra assembly parts of a game: sw/games/<name>/*.s
 $(B)/koridor/%.o: games/koridor/%.s | $(B)
 	mkdir -p $(dir $@)
@@ -90,7 +92,7 @@ $(B)/koridor/%.o: games/koridor/%.s | $(B)
 GAME_ASM_koridor = $(B)/koridor/blit.o $(B)/koridor/render.o $(B)/koridor/tables.o
 $(B)/koridor/main.o: games/koridor/tables.h
 GAME_SES = $(if $(wildcard games/$(1)/muzik.ses),$(B)/$(1)/muzik.o)
-$(B)/game_%.bin: $(B)/%/main.o $$(GAME_ASM_$$*) $$(call GAME_SES,$$*) $(LIBOBJ) $(B)/konsolx.lib game_c.cfg game_c_low.cfg game_c_ek.cfg
+$(B)/game_%.bin: $(B)/%/main.o $$(GAME_ASM_$$*) $$(call GAME_SES,$$*) $(LIBOBJ) $(B)/konsolx.lib game_c.cfg game_c_low.cfg game_c_ek.cfg game_c_ekc.cfg
 	$(LD65) -C $(call GAME_CFG,$*) -o $@ -Ln $(B)/game_$*.lbl -m $(B)/game_$*.map $(LIBOBJ) $< $(GAME_ASM_$*) $(call GAME_SES,$*) $(B)/konsolx.lib $(NONELIB)
 
 # sound test player (tools/sesdinle.py): plays the songs and effects of one music file;
@@ -117,7 +119,7 @@ ses-dinle: $(foreach n,$(SES_NAMES),$(B)/sesoyna_$(n).bin)
 	python3 ../tools/sesdinle.py $(SES_NAMES)
 
 # Games on the cartridge: NAME:players:binary[:icon[:load address, hex]] ('*' = the launcher, started by the boot ROM)
-CART_GAMES = "*KONSOL:1:$(B)/game_launcher.bin" "KRISTAL OCAK:1:$(B)/game_kristal.bin:1:0400" "BLOK YAGMURU:1:$(B)/game_blok.bin:5" "TILSIM:1:$(B)/game_tilsim.bin:6:0400" "YILDIZ MUHAFIZI:1:$(B)/game_yildiz.bin:2" "FITIL ARENASI:2-4:$(B)/game_fitil.bin:3" "MAHALLE OLIMPIYATI:1-4:$(B)/game_olimpiyat.bin:4" "KORIDOR 64:1:$(B)/game_koridor.bin:7:0400"
+CART_GAMES = "*KONSOL:1:$(B)/game_launcher.bin" "KRISTAL OCAK:1:$(B)/game_kristal.bin:1:0400" "BLOK YAGMURU:1:$(B)/game_blok.bin:5" "TILSIM:1:$(B)/game_tilsim.bin:6:0400" "YILDIZ MUHAFIZI:1:$(B)/game_yildiz.bin:2:0400" "FITIL ARENASI:2-4:$(B)/game_fitil.bin:3" "MAHALLE OLIMPIYATI:1-4:$(B)/game_olimpiyat.bin:4" "KORIDOR 64:1:$(B)/game_koridor.bin:7:0400"
 CART_BINS = $(B)/game_launcher.bin $(B)/game_kristal.bin $(B)/game_blok.bin $(B)/game_tilsim.bin $(B)/game_yildiz.bin $(B)/game_fitil.bin $(B)/game_olimpiyat.bin $(B)/game_koridor.bin
 # test cartridge (menu tests, tb_boot): two tiny games that report on SYS_TEST
 TEST_GAMES = "TEST OYUN A:1:$(B)/gametest_A.bin" "TEST OYUN B:2-4:$(B)/gametest_B.bin"

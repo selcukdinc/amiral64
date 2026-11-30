@@ -7,12 +7,15 @@ from emu6502 import write_png
 
 lines = [l.rstrip("\n") for l in open(sys.argv[1])]
 items, pal, i = [], [0] * 16, 0
+named = {}
 while i < len(lines):
     l = lines[i].strip(); i += 1
+    if l.startswith("#use "):                 # "#use NAME": draw the following pictures with that earlier palette
+        pal = named[l.split()[1]]; continue
     if not l or l.startswith("#"): continue
     kw, *rest = l.split()
     if kw == "palette":
-        pal = [int(c, 16) for c in rest[1:]] + [0] * 16; continue
+        pal = [int(c, 16) for c in rest[1:]] + [0] * 16; named[rest[0]] = pal; continue
     n = 8 if kw == "tile" else 16
     items.append((rest[0], [lines[i + k].strip() for k in range(n)], pal[:16])); i += n
 # 2x2 groups of bigs named X_0..X_3 are drawn as one 32x32 picture
