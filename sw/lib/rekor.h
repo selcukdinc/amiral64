@@ -12,6 +12,8 @@
  *
  *   rekor_baslat(slot, ust)           call at start: a valid table is kept; otherwise it is filled with the
  *                                     defaults AMI, RAL, MUR at ust, ust/2, ust/4 points
+ *   rekor_gecerli(slot)               1 if the slot holds a valid table (a game wrote it); the launcher uses it
+ *                                     to show a record only when there is one
  *   rekor_puan(slot, i)               score of place i (0 = best, 0..2)
  *   rekor_isim(slot, i, out)          the 3 initials of place i to out[0..2]
  *   rekor_sira(slot, puan)            place 0..2 the score would take, or -1 (needs to beat the old one)
@@ -24,6 +26,7 @@
 #ifndef REKOR_H
 #define REKOR_H
 #define REKOR_SLOTS 10
+unsigned char rekor_gecerli(unsigned char slot);
 void rekor_baslat(unsigned char slot, unsigned long ust);
 unsigned long rekor_puan(unsigned char slot, unsigned char i);
 void rekor_isim(unsigned char slot, unsigned char i, char *out);

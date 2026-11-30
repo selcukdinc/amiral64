@@ -15,13 +15,16 @@ void big_init(const unsigned char *slot_tiles, unsigned char slots, unsigned cha
     big_reset();
 }
 
+void big_setpal(unsigned char pal) { bpal = pal; }
+
 void big_reset(void) {
     unsigned char i;
     used = 0;
     for (i = 0; i < 16; ++i) slot_char[i] = 0;
 }
 
-static void render(unsigned char tile, char c) {
+/* tiles ty0*2+tx0 .. up to (not incl.) n of the 4 tiles of a glyph (0 TL, 1 TR, 2 BL, 3 BR) */
+static void render(unsigned char tile, char c, unsigned char first, unsigned char n) {
     unsigned char y, ty, tx, py, px, b, v, sh;
     unsigned m, shadow, bit;
     const unsigned char *g = k_font + (unsigned)(c - 32) * 8;
@@ -32,6 +35,7 @@ static void render(unsigned char tile, char c) {
     }
     for (ty = 0; ty < 2; ++ty)
         for (tx = 0; tx < 2; ++tx) {
+            if ((unsigned char)(ty * 2 + tx) < first || (unsigned char)(ty * 2 + tx) >= n) continue;
             k_vaddr((unsigned)(tile + ty * 2 + tx) * 32);
             for (py = 0; py < 8; ++py) {
                 y = ty * 8 + py;
@@ -56,8 +60,36 @@ static unsigned char glyph(char c) {
     if (used == nslots) used = 0;
     s = used++;
     slot_char[s] = c;
-    render(slot_tile[s], c);
+    render(slot_tile[s], c, 0, 4);
     return slot_tile[s];
+}
+
+/* make the glyphs of s that have no slot yet, one tile (a quarter of a glyph, 30-40k cycles) per call, so a
+ * game can spread the work over frames; returns 1 while more is to do */
+static unsigned char half_step, half_slot;       /* tiles of the glyph in hand already made (0 = none in hand) */
+static char half_char;
+unsigned char big_prep(const char *s) {
+    unsigned char i, j;
+    char c;
+    if (half_step) {
+        render(slot_tile[half_slot], half_char, half_step, half_step + 1);
+        if (++half_step == 4) half_step = 0;
+        return 1;
+    }
+    for (i = 0; (c = s[i]); ++i) {
+        if (c == ' ') continue;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        for (j = 0; j < used; ++j) if (slot_char[j] == c) break;
+        if (j < used) continue;
+        if (used == nslots) used = 0;
+        half_slot = used++;
+        slot_char[half_slot] = c;
+        half_char = c;
+        render(slot_tile[half_slot], c, 0, 1);
+        half_step = 1;
+        return 1;
+    }
+    return 0;
 }
 
 unsigned char big_len(const char *s) {

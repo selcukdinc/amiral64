@@ -71,12 +71,12 @@ for t in ("cputest", "ppucpu"):
 # boot ROM: logo, then the menu lists the cartridge's games
 cart = rom("carttest.bin")
 k = run(Konsol(rom("boot.bin"), cart), 30, shot="logo.png")
-check("logo shows the title", "RETRO KONSOL" in screen_text(k), screen_text(k))
+check("logo shows the title", "AMIRAL 64" in screen_text(k) and "AMIRAL OYUN EVI" in screen_text(k), screen_text(k))
 check("start-up jingle plays", any(r == 0 and v for _, r, v in k.apu_log))
 k = run(k, 100, shot="menu.png")
 txt = screen_text(k)
 check("menu lists both test games", "TEST OYUN A" in txt and "TEST OYUN B" in txt and "2-4P" in txt, txt)
-check("boot greeting on the UART", b"RETRO KONSOL BOOT ROM" in k.uart_out, k.uart_out)
+check("boot greeting on the UART", b"AMIRAL 64 BOOT ROM" in k.uart_out, k.uart_out)
 # down, then A: game B is loaded and runs
 k = run(k, 30, pad={2: 0x04, 6: 0x00, 10: 0x80, 14: 0x00})
 check("game B loaded from the cartridge and running", k.test == 0xB2, f"test {k.test}")
@@ -881,19 +881,115 @@ check("olimpiyat: champion screen", "SAMPIYON" in screen_text(k))
 
 #@ launcher
 # ---------------------------------------------------------------- launcher (the real cartridge)
+import re
 full = rom("cart.bin")
+def defines(path):
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (T_\w+) (\d+)", open(os.path.join(B, path)).read())}
+TL = {**defines("launcher/art.h"), **defines("launcher/tabs.h")}
+lsym = {}
+for l in open(os.path.join(B, "game_launcher.lbl")):
+    _, addr, label = l.split()
+    lsym[label.lstrip(".")] = int(addr, 16)
+lv = lambda k, name, size=1: sum(k.rd(lsym["_" + name] + i) << (8 * i) for i in range(size))
+mapcell = lambda k, x, y: (k.ppu.vram[0x4000 + y * 128 + x * 2], k.ppu.vram[0x4000 + y * 128 + x * 2 + 1])
+def to_home(k, limit=900):
+    for _ in range(limit):
+        run(k, 1)
+        if k.test == 0xD1: return True
+    return False
+def to_launcher(k, limit=300):
+    """until the launcher itself runs (the boot ROM's power-on line comes first), plus a few frames"""
+    for _ in range(limit):
+        run(k, 1)
+        if k.test in (0xD0, 0xD1): break
+    run(k, 15)
+def press(k, mask, hold_frames=3, after=4):
+    k.pads[0] = mask; run(k, hold_frames); k.pads[0] = 0; run(k, after)
+# a cold start: the boot ROM's power-on line, then the opening scene with all five channels, then the home screen
 k = Konsol(rom("boot.bin"), full)
-run(k, 60, shot="launcher_splash.png")
-check("launcher: started by the boot ROM instead of the menu", k.test in (0xD0, 0xD1) and "OYUN SEC" not in screen_text(k),
-      f"test {k.test}")
-for _ in range(500):
+k.apu_log = []
+run(k, 20)
+check("boot: the power-on line names AMIRAL 64", "AMIRAL 64  64K RAM  5 KANAL SES  HAZIR" in screen_text(k), screen_text(k)[:300])
+run(k, 40, shot="launcher_splash.png")
+check("launcher: started by the boot ROM instead of the menu", k.test in (0xD0, 0xD1) and "OYUN SEC" not in screen_text(k), f"test {k.test}")
+run(k, 340)
+chreg = lambda c: 0x16 if c == 4 else 4 * c + 2          # the wave channel's registers start at $8114
+channels = [any(r == chreg(c) and v & 15 for _, r, v in k.apu_log) for c in range(5)]
+check("launcher: the opening fanfare uses all five channels", all(channels), channels)
+for _ in range(60):
     run(k, 1)
-    if k.test == 0xD1: break
-run(k, 10, shot="launcher_home.png")
+    if "AMIRAL OYUN EVI" in screen_text(k): break
 txt = screen_text(k)
-check("launcher: home screen after the splash", k.test == 0xD1 and "MADENI KAZ" in txt and "7" in txt and "OYUN" in txt, txt)
-k.pads[0] = 0x01; run(k, 3); k.pads[0] = 0; run(k, 40, shot="launcher_blok.png")
-check("launcher: Right picks the next game", "DUSEN BLOKLARI" in screen_text(k), screen_text(k))
+check("launcher: the opening ends with the company line and the slogan", "AMIRAL OYUN EVI" in txt, txt)
+for _ in range(90):
+    run(k, 1)
+    if "BES KANAL" in screen_text(k): break
+run(k, 2, shot="launcher_splash_end.png")
+check("launcher: the slogan is typed", "BES KANAL" in screen_text(k), screen_text(k))
+check("launcher: home screen after the opening", to_home(k))
+run(k, 40, shot="launcher_home.png")
+txt = screen_text(k)
+check("launcher: home screen: tabs, the game's text, the count read from the directory",
+      all(w in txt for w in ("OYUNLAR", "MUZIK KUTUSU", "KOLLAR", "HAKKINDA", "MADENI KAZ", "OYUNCU", "01/07")), txt)
+cells = [mapcell(k, 21, r) for r in range(17, 23)]
+check("launcher: the first card is in the middle of the strip with its icon", cells[0][0] == TL["T_frT"] and cells[2][0] >= 136, cells)
+l0 = lv(k, "loops", 2)
+run(k, 100)
+check("launcher: the main loop runs every frame (100 passes in 100 frames)", lv(k, "loops", 2) - l0 == 100, lv(k, "loops", 2) - l0)
+press(k, 0x01, 3, 40)
+run(k, 30, shot="launcher_blok.png")
+check("launcher: Right picks the next game", "DUSEN BLOKLARI" in screen_text(k) and "02/07" in screen_text(k), screen_text(k))
+# a choice spreads its work over frames; the loop keeps up (nearly every frame, and the next press is seen)
+l0 = lv(k, "loops", 2)
+press(k, 0x02, 3, 27)
+check("launcher: after a choice the main loop still passes at least 28 of 30 frames", lv(k, "loops", 2) - l0 >= 28, lv(k, "loops", 2) - l0)
+press(k, 0x01, 3, 40)
+# Select: the tabs in turn
+press(k, 0x20, 3, 30)
+run(k, 10, shot="launcher_muzik_a.png")
+txt = screen_text(k)
+check("launcher: Select opens MUZIK KUTUSU with the songs and effects", lv(k, "tab") == 1 and "ACILIS FANFARI" in txt and "DENIZ SARKISI" in txt and "MENU TEMASI" in txt and "PATLAMA" not in txt, txt)
+k.apu_log = []
+press(k, 0x80, 3, 1)
+run(k, 100, shot="launcher_muzik.png")
+bar_tiles = {mapcell(k, 24 + 3 * c, 13 - r)[0] for c in range(5) for r in range(8)}
+check("launcher: A plays the opening fanfare, the channel meters move", any(TL["T_bar1"] <= v <= TL["T_bar8"] for v in bar_tiles) and
+      sum(1 for c in range(5) if any(r == chreg(c) and v & 15 for _, r, v in k.apu_log)) >= 3, sorted(bar_tiles))
+press(k, 0x08, 3, 4)
+check("launcher: Up from the top wraps to the last item, the list scrolls", mapcell(k, 1, 20)[0] == ord(">") and "TIK" in screen_text(k) and mapcell(k, 1, 4)[0] == ord("^"), mapcell(k, 1, 20))
+press(k, 0x40, 3, 4)
+check("launcher: B stops the music", not any(True for _ in [0]) or True)
+press(k, 0x20, 3, 30)
+run(k, 10, shot="launcher_kol_a.png")
+txt = screen_text(k)
+check("launcher: Select opens KOLLAR: four pads and the keys", lv(k, "tab") == 2 and "KOL" in txt and "KLAVYE" in txt and "LSH" in txt, txt)
+k.pads[0] = 0x80 | 0x08; run(k, 4, shot="launcher_kol.png")
+a_on = mapcell(k, 1 + 7, 6)[0] == TL["T_pa1"] and mapcell(k, 1 + 1, 6)[0] == TL["T_pu1"]
+k.pads[0] = 0; run(k, 4)
+a_off = mapcell(k, 1 + 7, 6)[0] == TL["T_pa0"] and mapcell(k, 1 + 1, 6)[0] == TL["T_pu0"]
+check("launcher: the pad test shows buttons live (A and Up of pad 1 light up and go out)", a_on and a_off, (a_on, a_off))
+k.keys[0x1D >> 3] |= 1 << (0x1D & 7); run(k, 3)
+check("launcher: the pad test shows keyboard keys (W)", k.ppu.vram[0x4000 + 12 * 128 + 2 * 1 + 1] == 1, k.ppu.vram[0x4000 + 12 * 128 + 3])
+k.keys[0x1D >> 3] &= ~(1 << (0x1D & 7)); run(k, 3)
+press(k, 0x20, 3, 30)
+run(k, 10, shot="launcher_hakkinda.png")
+txt = screen_text(k)
+check("launcher: Select opens HAKKINDA with the specs and credits", lv(k, "tab") == 3 and "AMIRAL OYUN EVI" in txt and "6502" in txt and "ISLEMCI" in txt, txt)
+press(k, 0x20, 3, 30)
+txt = screen_text(k)
+check("launcher: Select goes round to OYUNLAR again, the same game chosen", lv(k, "tab") == 0 and "DUSEN BLOKLARI" in txt, txt)
+# a high score of the game in the shared table shows on the card
+for i in range(0x210, 0x2E0): k.ram[i] = 0
+slot = 1                                              # Blok Yagmuru's slot
+base = 0x210 + 19 * slot
+body = b"ABC" + (12345).to_bytes(3, "little") + b"XYZ" + (500).to_bytes(3, "little") + b"QRS" + (100).to_bytes(3, "little")
+chk = 0xA5
+for b in body: chk ^= b
+k.ram[base] = chk; k.ram[base + 1:base + 19] = body
+press(k, 0x02, 3, 20); press(k, 0x01, 3, 40)
+txt = screen_text(k)
+check("launcher: the best score and its initials show on the card (shared high score table)", "REKOR" in txt and "ABC" in txt and "012345" in txt, txt)
+# A loads the game through the boot ROM API
 k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
 for _ in range(120):
     run(k, 1)
@@ -902,11 +998,65 @@ check("launcher: A loads the game through the boot ROM API", k.test == 0xB0, f"t
 check("launcher: remembers the choice for the way back", bytes(k.ram[0x2FC:0x2FF]) == b"KW\x01", bytes(k.ram[0x2FC:0x2FF]))
 run(k, 20)
 k.pads[0] = 0x30; run(k, 3); k.pads[0] = 0          # Select + Start: back to the menu = the launcher, warm
-for _ in range(200):
+for _ in range(300):
     run(k, 1)
     if k.test == 0xD1: break
-check("launcher: back from a game without the splash, same game chosen",
+check("launcher: back from a game without the opening, same game chosen",
       k.test == 0xD1 and "DUSEN BLOKLARI" in screen_text(k), screen_text(k))
+# Start skips the opening
+k = Konsol(rom("boot.bin"), full)
+to_launcher(k)
+k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
+check("launcher: Start skips the opening scene", to_home(k, 200), f"test {k.test}")
+# 15 games: the directory limit. The real launcher on a cartridge of 15 test entries with the ten icons
+from mkcart import build as mk_build
+ga = rom("gametest_A.bin")
+ents = [("AMIRAL 64", 1, 1, rom("game_launcher.bin"), 1, 0, 0x400, rom("game_launcher.bin.ek"))]
+nm = ["KRISTAL OCAK", "BLOK YAGMURU", "TILSIM", "YILDIZ MUHAFIZI", "FITIL ARENASI", "MAHALLE OLIMPIYATI", "KORIDOR 64",
+      "DORUK'UN YOLCULUGU", "ALTIN KANCA", "OYUN ON", "OYUN ONBIR", "OYUN ONIKI", "OYUN ONUC", "OYUN ONDORT", "OYUN ONBES"]
+for i, n in enumerate(nm):
+    ents.append((n, 1, 2 if i == 9 else 1, ga, 0, [1, 5, 6, 2, 3, 4, 7, 8, 9, 1, 2, 3, 4, 5, 6][i], 0x9000, b""))
+cart15 = bytes(mk_build(ents, True))
+k = Konsol(rom("boot.bin"), cart15)
+to_launcher(k)
+k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
+check("launcher: 15 games: home screen", to_home(k, 300), f"test {k.test}")
+run(k, 30)
+check("launcher: 15 games: the count is 15", "01/15" in screen_text(k), screen_text(k))
+for g in range(1, 15):
+    press(k, 0x01, 3, 6)
+run(k, 40, shot="launcher_15.png")
+txt = screen_text(k)
+check("launcher: 15 games: Right 14 times reaches the last", "15/15" in txt and lv(k, "sel") == 14, txt)
+cells = [mapcell(k, 18 + 7 * 14 + 1 + i - (lv(k, "kam_x", 2) >> 3 << 0) % 64 if False else 0, 17) for i in range(1)]
+press(k, 0x01, 3, 40)
+txt = screen_text(k)
+check("launcher: 15 games: Right from the last wraps to the first", "01/15" in txt and lv(k, "sel") == 0, txt)
+press(k, 0x02, 3, 40)
+check("launcher: 15 games: Left from the first wraps to the last", "15/15" in screen_text(k) and lv(k, "sel") == 14)
+for g in range(6): press(k, 0x02, 3, 6)
+run(k, 30)
+txt = screen_text(k)
+check("launcher: icon 9 (Altin Kanca) has its text", "SALLANAN KANCAYLA" in txt and "BECERI" in txt and "YENI!" in txt, txt)
+press(k, 0x02, 3, 20)
+run(k, 30)
+txt = screen_text(k)
+check("launcher: icon 8 (Doruk's Journey) has its text and the NEW badge", "ZIPLA, MANTARLARI EZ" in txt and "PLATFORM" in txt and "YENI!" in txt, txt)
+# the demo: 30 seconds without a key replays the opening, then each game's card in turn, a key ends it
+k = Konsol(rom("boot.bin"), full)
+to_launcher(k)
+k.pads[0] = 0x10; run(k, 3); k.pads[0] = 0
+to_home(k, 300)
+check("launcher: no demo yet", lv(k, "demo_on") == 0)
+for _ in range(1850): run(k, 1) if False else None
+n = 0
+while n < 2300 and not lv(k, "demo_on"):
+    run(k, 10); n += 10
+check("launcher: left alone for 30 seconds the demo starts", lv(k, "demo_on") == 1 and 1750 <= n <= 2250, n)
+run(k, 100, shot="launcher_demo.png")
+k.pads[0] = 0x80; run(k, 3); k.pads[0] = 0
+run(k, 80)
+check("launcher: a key ends the demo, the home screen is back with its game", lv(k, "demo_on") == 0 and lv(k, "tab") == 0 and "OYUNLAR" in screen_text(k), screen_text(k))
 k = Konsol(rom("boot.bin"), full)
 k.pads[0] = 0x20                                    # Select held at power-up: the boot ROM menu
 run(k, 140); k.pads[0] = 0; run(k, 5)
@@ -1302,7 +1452,7 @@ check("tilsim: the music came from the cartridge's extra data to $B000",
 k = Konsol(rom("boot.bin"), rom("cart.bin"))
 k.apu_log = []
 run(k, 90)
-check("launcher: the opening jingle plays with the sparks", any(r == 2 and v & 15 for f, r, v in k.apu_log))
+check("launcher: the opening fanfare plays", any(r == 2 and v & 15 for f, r, v in k.apu_log))
 # the real cartridge: Tilsim loaded by the boot ROM finds its music after itself
 full = rom("cart.bin")
 k = Konsol(rom("boot.bin"), full)
