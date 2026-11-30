@@ -9,6 +9,9 @@
 #include "art.h"
 #include "ses.h"
 #include "muzik.h"
+#include "durak.h"
+#include "rekor.h"
+#include "fade.h"
 
 #define WELL_X 15          /* tile column of the well's first column */
 #define WELL_Y 5           /* tile row of the first visible row */
@@ -19,8 +22,7 @@
 #define PAL_UI 11
 #define PAL_SPR 12
 #define PAL_BIG 13
-
-#define SAVE ((unsigned char *)0x02E0)   /* 'B', best score (3 bytes): kept while the board is on */
+#define REKOR_SLOT 1       /* shared high score table slot (lib/rekor.h) */
 
 /* 4 rotations of the 7 pieces as 4x4 masks (row 0 = top nibble, bit 3 = left column) */
 static const unsigned shapes[7][4] = {
@@ -48,6 +50,11 @@ static unsigned char fall_t, lock_t, lock_moves, das_t, das_dir;
 static unsigned char clear_rows_[4], nclear, clear_t;
 static unsigned char shake;
 static unsigned t, msg_t;
+unsigned char demo_mode;                       /* 1 while the attract-mode AI is playing */
+unsigned title_idle;                           /* idle frames on title screen (>= 1200 starts demo) */
+static unsigned char ai_r, ai_best_r, ai_wait;
+static signed char ai_x, ai_best_x;
+static int ai_best_sc;
 
 /* ---------------------------------------------------------------- helpers */
 static void put(unsigned char x, unsigned char y, unsigned char tile, unsigned char attr) {
@@ -253,9 +260,10 @@ static void new_piece(unsigned char p) {
     /* appears in the top visible rows (the I piece lies in row 1 of its box, the others start in row 0) */
     cur = p; rot = 0; px = 3; py = p == 0 ? HIDDEN - 1 : HIDDEN; dirty = 1;
     lock_t = 0; lock_moves = 0; fall_t = 0;
+    ai_r = 0; ai_x = -2; ai_wait = 0;
     if (!fits(cur, rot, px, py)) {
         game_over = 1;
-        ses_muzik(mus_bitti);
+        if (!demo_mode) ses_muzik(mus_bitti);
     }
 }
 
@@ -291,7 +299,7 @@ static void lock_piece(void) {
     unsigned char i, j;
     for (j = 0; j < 4; ++j)
         for (i = 0; i < 4; ++i)
-            if (cell_of(m, i, j) && py + j >= 0) board[py + j][px + i] = cur + 1;
+            if (cell_of(m, i, j) && (signed char)(py + j) >= 0) board[py + j][px + i] = cur + 1;
     sfx_lock();
     dirty = 1;
     find_full();
@@ -304,9 +312,12 @@ static void lock_piece(void) {
         if (level > 15) level = 15;
         for (i = 0; i < nclear; ++i) burst(clear_rows_[i], nclear == 4 ? 6 : 4);
         msg_t = t;
-        if (nclear == 4) { shake = 12; ses_efekt(sfx_dortlu); k_print(WELL_X + 2, 27, "DORTLU!", 1); }
+        if (nclear == 4) { shake = 12; ses_efekt(sfx_dortlu); big_text(WELL_X - 2, 27, "DORTLU!"); }
         else { ses_perde(nclear * 3 - 3); ses_efekt(sfx_sil); }
-        if (level != old) { ses_efekt(sfx_seviye); k_print(WELL_X + 1, 28, "SEVIYE UP", 2); }
+        if (level != old) {
+            ses_efekt(sfx_seviye);
+            if (nclear != 4) big_text(WELL_X - 2, 27, "SEVIYE!");
+        }
     } else { spawn(); music_for_stack(); }
     draw_side();
 }
@@ -391,6 +402,9 @@ static void draw_playfield(void) {
     big_reset();
     big_text(WELL_X - 1, 1, "BLOK");
     k_print(WELL_X + 8, 2, "YAGMURU", 2);
+    /* pre-render celebration glyphs while the screen is dark so they draw in <1 frame during play */
+    while (big_prep("DORTLU!")) ;
+    while (big_prep("SEVIYE!")) ;
 }
 
 static void palettes(void) {
@@ -403,85 +417,145 @@ static void palettes(void) {
     big_palette(8);
 }
 
-/* title: falling pieces behind the logo; Left/Right pick the start level */
-static void title(void) {
+/* title: falling pieces behind the logo; Left/Right pick the start level; 20s idle starts demo */
+static unsigned char title(void) {
     unsigned char i, p;
-    unsigned char fx[8], fy[8], fp[8];
+    unsigned char fx[8], fy[8];
+    title_idle = 0;
     background();
     ses_muzik(mus_tema);
     ses_hizlan(0);
     ses_ses(15);
-    panel(8, 4, 24, 7);
+    panel(7, 2, 26, 7);
     big_reset();
-    big_center(6, "BLOK YAGMURU");
-    panel(10, 14, 20, 9);
-    k_print(12, 15, "BASLANGIC SEVIYESI", 1);
-    k_print(11, 19, "SPACE/ENTER BASLA", 0);
-    k_print(11, 27, "ESC: MENUYE DON", 0);
-    k_print(14, 25, "EN IYI", 1);
-    print_long(21, 25, best, 7, 0);
-    for (i = 0; i < 8; ++i) { fx[i] = k_rand() % 38; fy[i] = k_rand() % 30; fp[i] = k_rand() % 7; }
+    big_center(4, "BLOK YAGMURU");
+    panel(9, 10, 22, 7);
+    k_print(11, 11, "BASLANGIC SEVIYESI", 1);
+    k_print(11, 15, "SPACE/ENTER BASLA", 0);
+    panel(11, 18, 18, 7);
+    k_print(14, 19, "EN IYI PUAN", 2);
+    rekor_goster(REKOR_SLOT, 14, 21, 0);
+    k_print(4, 26, "OKLAR X/Z:DON C:TUT SPACE:DUR", 0);
+    k_print(12, 28, "ESC: MENUYE DON", 2);
+    for (i = 0; i < 8; ++i) { fx[i] = k_rand() % 38; fy[i] = k_rand() % 30; }
+    palettes();
+    k_fade_in(5);
     for (;;) {
-        k_wait_frame(); ++t;
-        k_print(18, 17, "<", start_level ? 2 : 3);
-        k_print_num(19, 17, start_level, 2, 0);
-        k_print(21, 17, ">", start_level < 9 ? 2 : 3);
+        k_wait_frame(); ++t; ++title_idle;
+        k_print(18, 13, "<", start_level ? 2 : 3);
+        k_print_num(19, 13, start_level, 2, 0);
+        k_print(21, 13, ">", start_level < 9 ? 2 : 3);
         /* falling chips (sprites) */
         for (i = 0; i < 8; ++i) {
-            if ((t & 1) == 0 && ++fy[i] > 240) { fy[i] = 0; fx[i] = k_rand() % 38; fp[i] = k_rand() % 7; }
+            if ((t & 1) == 0 && ++fy[i] > 240) { fy[i] = 0; fx[i] = k_rand() % 38; }
             k_sprite(i, fx[i] * 8 + 4, fy[i], S_chip, PAL_SPR);
         }
         p = pad_new[0] | pad_new[1];
-        if ((pad[0] | pad[1]) & BTN_SELECT && p & BTN_START) k_menu();
+        if (p) title_idle = 0;
+        if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) k_menu();
         if (p & BTN_LEFT && start_level) { --start_level; sfx_move(); }
         if (p & BTN_RIGHT && start_level < 9) { ++start_level; sfx_move(); }
-        if (p & (BTN_A | BTN_START)) break;
+        if (p & (BTN_A | BTN_START)) {
+            k_seed(t * 251u + 17);
+            k_hide_sprites(0);
+            ses_efekt(sfx_basla);
+            k_fade_out(10);
+            return 0;
+        }
+        if (title_idle >= 1200) {
+            k_seed(t * 251u + 17);
+            k_hide_sprites(0);
+            k_fade_out(10);
+            return 1;
+        }
     }
-    k_seed(t * 251u + 17);
-    k_hide_sprites(0);
-    ses_efekt(sfx_basla);
 }
 
-static void play(void) {
-    unsigned char p, held, i, keys, keys_new, keys_old = 0, sel_armed = 0;
-    unsigned char paused = 0;
+/* simple attract-mode AI: scans 2 columns per frame (stays under 1 frame budget), then steers and drops */
+static unsigned char ai_tick(void) {
+    if (ai_r < 4) {
+        unsigned char k, i, j;
+        signed char y;
+        unsigned m = shapes[cur][ai_r];
+        int sc;
+        if (ai_r == 0 && ai_x == -2) { ai_best_sc = -30000; ai_best_r = 0; ai_best_x = px; }
+        for (k = 0; k < 2 && ai_r < 4; ++k) {
+            if (fits(cur, ai_r, ai_x, py)) {
+                y = py;
+                while (fits(cur, ai_r, ai_x, y + 1)) ++y;
+                sc = (int)y * 4;
+                for (j = 0; j < 4; ++j)
+                    for (i = 0; i < 4; ++i)
+                        if (cell_of(m, i, j)) {
+                            if (y + j + 1 >= ROWS || board[y + j + 1][ai_x + i]) sc += 2;
+                            else if (j == 3 || !cell_of(m, i, j + 1)) sc -= 6;
+                        }
+                if (sc > ai_best_sc) { ai_best_sc = sc; ai_best_r = ai_r; ai_best_x = ai_x; }
+            }
+            if (++ai_x >= COLS) { ai_x = -2; ++ai_r; if (ai_r < 4) m = shapes[cur][ai_r]; }
+        }
+        return 0;
+    }
+    if (++ai_wait < 4) return 0;
+    ai_wait = 0;
+    if (rot != ai_best_r) try_rotate(1);
+    else if (px < ai_best_x) try_move(1);
+    else if (px > ai_best_x) try_move(-1);
+    else { hard_drop(); draw_board(); return 1; }
+    return 0;
+}
+
+static unsigned char play(unsigned char demo) {
+    unsigned char p, held, i, keys, keys_new, keys_old = 0, sel_armed = 0, r;
+    signed char sira;
+    char name[3];
+    demo_mode = demo;
     for (i = 0; i < ROWS; ++i) { unsigned char x; for (x = 0; x < COLS; ++x) board[i][x] = 0; }
-    score = 0; lines = 0; level = start_level; game_over = 0; nclear = 0; clear_t = 0;
+    score = 0; lines = 0; level = demo ? 0 : start_level; game_over = 0; nclear = 0; clear_t = 0;
     bag_n = 0; hold = 255; shake = 0;
     for (i = 0; i < NP; ++i) plife[i] = 0;
     draw_playfield();
+    if (demo) k_print(WELL_X + 1, 27, "DEMO - TUS", 1);
     danger = 0;
     ses_muzik(mus_tema);
     ses_hizlan(level * 3);
     next_q[0] = from_bag(); next_q[1] = from_bag(); next_q[2] = from_bag();
     spawn();
+    draw_board();
+    palettes();
+    k_fade_in(10);
     das_t = 0; das_dir = 0;
     while (!game_over) {
         k_wait_frame(); ++t;
-        if (t - msg_t == 120) { k_fill_tiles(WELL_X, 27, 10, 2, T_bg, PAL_UI); }
+        if (!demo && t - msg_t == 90) { k_fill_tiles(WELL_X - 2, 27, 14, 2, T_bg, PAL_UI); }
         p = pad_new[0] | pad_new[1];
         held = pad[0] | pad[1];
+        if (demo) {
+            if (p) {
+                k_scroll(0, 0);
+                k_hide_sprites(0);
+                k_fade_out(10);
+                demo_mode = 0;
+                return 0;
+            }
+            if ((t & 31) == 0) k_print(WELL_X + 1, 27, (t & 32) ? "DEMO - TUS" : "          ", 1);
+        }
         /* keyboard extras: X / Z turn, C holds */
         keys = (k_key(KEY_X) ? 1 : 0) | (k_key(KEY_Z) ? 2 : 0) | (k_key(KEY_C) ? 4 : 0);
         keys_new = keys & ~keys_old; keys_old = keys;
         /* Select: hold the piece when it is let go, unless Start came in between (= menu) */
-        if (p & BTN_SELECT) sel_armed = 1;
-        if ((held & BTN_SELECT) && (p & BTN_START)) k_menu();
-        if (p & BTN_START) {
-            paused = !paused;
-            k_print(WELL_X + 1, WELL_Y + 9, paused ? "DURAKLADI" : "         ", 1);
-            k_print(WELL_X, WELL_Y + 11, paused ? " ESC MENU  " : "           ", 0);
-            if (!paused) {
-                unsigned char x;
-                for (x = 0; x < COLS; ++x) { shown[9][x] = 255; shown[11][x] = 255; }
+        if (!demo) {
+            if (p & BTN_SELECT) sel_armed = 1;
+            if ((held & BTN_SELECT) && (p & BTN_START)) { k_fade_out(8); k_menu(); }
+            if (p & BTN_START) {
+                k_scroll(0, 0);
+                k_hide_sprites(0);
+                r = durak(0);
+                if (r == DURAK_MENU) { k_fade_out(8); k_menu(); }
+                if (r == DURAK_YENIDEN) { k_fade_out(10); return 1; }
                 dirty = 1;
+                continue;
             }
-            ses_ses(paused ? 4 : 15);
-            ses_efekt(sfx_duraklat);
-        }
-        if (paused) {
-            if (p & BTN_SELECT) k_menu();
-            continue;
         }
         particles();
         if (shake) { --shake; k_scroll((shake & 2) ? 2 : 0, (shake & 1) ? 1 : 0); }
@@ -498,65 +572,90 @@ static void play(void) {
             draw_board();
             continue;
         }
-        /* input: DAS for left/right */
-        if (p & BTN_LEFT) { try_move(-1); das_dir = BTN_LEFT; das_t = 0; }
-        else if (p & BTN_RIGHT) { try_move(1); das_dir = BTN_RIGHT; das_t = 0; }
-        else if (held & das_dir) {
-            if (++das_t >= 10 && ((das_t - 10) & 1) == 0) try_move(das_dir == BTN_LEFT ? -1 : 1);
-        } else das_dir = 0;
-        if ((p & BTN_A) || (keys_new & 1)) try_rotate(1);
-        if ((p & BTN_B) || (keys_new & 2)) try_rotate(-1);
-        if (sel_armed && !(held & BTN_SELECT)) { sel_armed = 0; do_hold(); }
-        if (keys_new & 4) do_hold();
-        if (p & BTN_UP) { hard_drop(); draw_board(); continue; }
+        if (demo) {
+            if (ai_tick()) continue;
+        } else {
+            /* input: DAS for left/right */
+            if (p & BTN_LEFT) { try_move(-1); das_dir = BTN_LEFT; das_t = 0; }
+            else if (p & BTN_RIGHT) { try_move(1); das_dir = BTN_RIGHT; das_t = 0; }
+            else if (held & das_dir) {
+                if (++das_t >= 10 && ((das_t - 10) & 1) == 0) try_move(das_dir == BTN_LEFT ? -1 : 1);
+            } else das_dir = 0;
+            if ((p & BTN_A) || (keys_new & 1)) try_rotate(1);
+            if ((p & BTN_B) || (keys_new & 2)) try_rotate(-1);
+            if (sel_armed && !(held & BTN_SELECT)) { sel_armed = 0; do_hold(); }
+            if (keys_new & 4) do_hold();
+            if (p & BTN_UP) { hard_drop(); draw_board(); continue; }
+        }
         /* gravity (soft drop: every frame) */
-        if (++fall_t >= ((held & BTN_DOWN) ? 1 : gravity[level])) {
+        if (++fall_t >= ((!demo && (held & BTN_DOWN)) ? 1 : gravity[level])) {
             fall_t = 0;
             if (fits(cur, rot, px, py + 1)) {
                 ++py; dirty = 1;
-                if (held & BTN_DOWN) { ++score; side_dirty = 1; }
+                if (!demo && (held & BTN_DOWN)) { ++score; side_dirty = 1; }
             }
         }
         if (!fits(cur, rot, px, py + 1)) {
-            if (++lock_t >= 30 || (held & BTN_DOWN && lock_t >= 4)) { lock_piece(); }
+            if (++lock_t >= 30 || (!demo && (held & BTN_DOWN) && lock_t >= 4)) { lock_piece(); }
         } else lock_t = 0;
         draw_board();
         if (side_dirty && (t & 7) == 0) { side_dirty = 0; draw_score(); }
     }
-    /* top out: the stack greys from the bottom up */
     k_scroll(0, 0);
+    if (demo) {
+        k_hide_sprites(0);
+        k_fade_out(10);
+        demo_mode = 0;
+        return 0;
+    }
+    /* top out: the stack greys from the bottom up */
     for (i = 0; i < 20; ++i) {
         unsigned char x;
         for (x = 0; x < COLS; ++x) if (board[ROWS - 1 - i][x]) draw_cell(x, 19 - i, 16);
         k_wait_frame(); k_wait_frame();
     }
-    if (score > best) {
-        best = score;
-        SAVE[0] = 'B'; SAVE[1] = (unsigned char)best; SAVE[2] = (unsigned char)(best >> 8); SAVE[3] = (unsigned char)(best >> 16);
-    }
+    sira = rekor_sira(REKOR_SLOT, score);
     panel(WELL_X - 2, 10, 14, 6);
     k_print(WELL_X + 0, 11, "OYUN BITTI", 3);
     print_long(WELL_X + 1, 13, score, 7, 0);
-    k_print(WELL_X - 1, 14, best == score && score ? "  YENI REKOR!" : " SPACE TEKRAR", 1);
+    k_print(WELL_X - 1, 14, sira >= 0 ? "  YENI REKOR!" : " SPACE TEKRAR", 1);
     for (i = 0; i < NP; ++i) plife[i] = 0;
     for (i = 0; i < 60; ++i) { k_wait_frame(); particles(); }
     do k_wait_frame(); while (!((pad_new[0] | pad_new[1]) & (BTN_A | BTN_START)));
+    k_hide_sprites(0);
+    k_fade_out(10);
+    if (sira >= 0) {
+        background();
+        palettes();
+        k_fade_in(10);
+        rekor_isim_gir(name, score, (unsigned char)sira, 1);
+        rekor_ekle(REKOR_SLOT, (unsigned char)sira, name, score);
+        best = rekor_puan(REKOR_SLOT, 0);
+        k_fade_out(10);
+    }
+    return 0;
 }
 
 void main(void) {
-    static const unsigned char slots[10] = { 0, 4, 8, 12, 16, 20, 24, 28, 240, 244 };
+    static const unsigned char slots[16] = {
+        0, 4, 8, 12, 16, 20, 24, 28, 200, 204, 208, 212, 216, 220, 224, 228
+    };
+    unsigned char demo;
     k_init();
     PPU_CTRL = 0;
     k_vcopy(TILE_BASE * 32, tiles_data, sizeof(tiles_data));
     k_vcopy(0x2000, sprites_data, sizeof(sprites_data));
-    big_init(slots, 10, PAL_BIG);
+    big_init(slots, 16, PAL_BIG);
     palettes();
+    k_fade_snap();
+    k_fade_level(0);
     PPU_CTRL = CTRL_NMI | CTRL_BG | CTRL_SPR;
-    if (SAVE[0] == 'B') best = SAVE[1] | (unsigned)SAVE[2] << 8 | (unsigned long)SAVE[3] << 16;
+    rekor_baslat(REKOR_SLOT, 1000);
+    best = rekor_puan(REKOR_SLOT, 0);
     SYS_TEST = 0xB0;
     for (;;) {
-        title();
+        demo = title();
         SYS_TEST = 0xB1;
-        play();
+        while (play(demo)) ;
     }
 }

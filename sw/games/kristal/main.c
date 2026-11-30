@@ -19,7 +19,11 @@
 #include "konsol.h"
 #include "bigtext.h"
 #include "ses.h"
+#include "fade.h"
+#include "rekor.h"
 #include "muzik.h"            /* games/kristal/muzik.ses: in the cartridge's extra data with the art */
+
+#define REKOR_SLOT 0            /* rekor.h table slot for Kristal Ocak */
 #pragma static-locals (on)      /* locals in fixed places: much faster in cc65, and nothing here recurses */
 /* the pictures and palettes live in the cartridge's extra data (read in at $B000 by k_ek_yukle) */
 #pragma rodata-name (push, "EKDATA")
@@ -662,7 +666,7 @@ static void title_enter(void) {
     k_print(7, 12, "KAZ, KRISTALLERI TOPLA,", 0);
     k_print(7, 14, "SALLANAN KAYADAN KAC VE", 0);
     k_print(7, 16, "ACILAN KAPIDAN CIK.", 0);
-    k_print(7, 20, "OKLAR / WASD: KAZ, YURU", 2);
+    k_print(7, 19, "OKLAR / WASD: KAZ, YURU", 2);
     k_print(7, 21, "CTRL + YON: YERINDE KAZ", 2);
     k_print(9, 24, "SPACE/ENTER: BASLA ", 1);
     if (best) { k_print(13, 27, "REKOR", 0); k_print_num(19, 27, best, 5, 1); }
@@ -953,24 +957,45 @@ static void over_enter(void) {
 }
 
 static void over_frame(void) {
+    signed char sira;
+    char name[3];
     big_palette(st_t < 32 ? st_t >> 2 : 8);
     if (new_best) k_print(14, 19, (st_t & 32) ? "           " : "YENI REKOR!", 3);
-    if (st_t > 40 && pressed(BTN_START | BTN_A)) { last_won = 0; go(ST_SELECT); }
+    if (st_t > 40 && pressed(BTN_START | BTN_A)) {
+        sira = rekor_sira(REKOR_SLOT, score);
+        if (sira >= 0) {
+            k_fade_out(4);
+            screen_reset();
+            set_mine_palettes(0);
+            k_fade_in(4);
+            rekor_isim_gir(name, score, (unsigned char)sira, 1);
+            rekor_ekle(REKOR_SLOT, (unsigned char)sira, name, score);
+        }
+        last_won = 0;
+        go(ST_SELECT);
+    }
+}
+
+static unsigned char is_fade_screen(unsigned char s) {
+    return (s == ST_TITLE && !demo) || s == ST_SELECT || s == ST_OVER;
 }
 
 static void go(unsigned char s) {
+    unsigned char fade = is_fade_screen(s);
+    if (fade) k_fade_out(2);
     state = s; st_t = 0;
     switch (s) {
     case ST_TITLE: demo = 0; title_enter(); break;
     case ST_DEMO: demo_enter(); state = ST_PLAY; break;
     case ST_SELECT: select_enter(); break;
     case ST_CARD: card_enter(); break;
-    case ST_PLAY: start_level(); break;
+    case ST_PLAY: start_level(); draw_hero(); break;
     case ST_PAUSE: pause_enter(); break;
     case ST_DEATH: death_enter(); break;
     case ST_CLEAR: clear_enter(); break;
     case ST_OVER: over_enter(); break;
     }
+    if (fade) k_fade_in(2);
 }
 
 void main(void) {
@@ -985,10 +1010,15 @@ void main(void) {
     k_palette(PAL_FX, pal_fx, 16);
     k_palette(PAL_BIG, pal_big, 16);
     big_init(slots, 18, PAL_BIG);
+    k_fade_snap();
+    k_fade_level(0);
     PPU_CTRL = CTRL_NMI | CTRL_BG | CTRL_SPR;
     k_seed(0x1234);
     save_read();
-    go(ST_TITLE);
+    rekor_baslat(REKOR_SLOT, 500);
+    state = ST_TITLE; st_t = 0; demo = 0;
+    title_enter();
+    k_fade_in(3);
     for (;;) {
         k_wait_frame();
         ++anim; ++st_t; ++loops;

@@ -515,6 +515,21 @@ OIL = 15
 setc(hx() - 1, hy(), OIL)
 x0 = hx(); walk(0x02, lambda: hx() == x0 - 1, limit=20)
 check("kristal: an oil bottle fills the lantern", peek(k, S, "oil") >= 59, f"oil={peek(k, S, 'oil')}")
+# high score entry on game over (rekor slot 0), preserving $02E8 save
+k.wr(S["_score"], 0x58); k.wr(S["_score"] + 1, 0x02)     # 600 (> default 500 -> rank 1)
+k.wr(S["_lives"], 1)
+k.wr(S["_time_left"], 1); k.wr(S["_time_left"] + 1, 0)
+run(k, 160)
+check("kristal: high score reaches game over", st() == ST_OVER, f"state={st()}")
+run(k, 45); tap(0x10); run(k, 15, shot="kristal_rekor.png")
+check("kristal: high score name entry opens", "YENI REKOR!" in screen_text(k), screen_text(k))
+hold(k, 0x08, 2); hold(k, 0x80, 2)                       # 'B'
+hold(k, 0x80, 2); hold(k, 0x80, 2)                       # 'B', 'B'
+run(k, 25)
+slot0 = k.ram[0x210:0x210 + 19]
+check("kristal: high score saved in slot 0 and $02E8 kept",
+      bytes(slot0[1:4]) == b"BBB" and (slot0[4] | (slot0[5] << 8)) == 600 and bytes(k.ram[0x2E8:0x2EA]) == b"KO" and st() == ST_SELECT,
+      f"slot0={bytes(slot0[:8])} save={bytes(k.ram[0x2E8:0x2EA])} st={st()}")
 
 #@ kristal_seviye
 ST_TITLE, ST_DEMO, ST_SELECT, ST_CARD, ST_PLAY, ST_PAUSE, ST_DEATH, ST_CLEAR, ST_OVER = range(9)
@@ -814,16 +829,20 @@ run(k, 3)
 check("yildiz: Esc leaves the game (the boot ROM runs again)", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
 #@ fitil
-k, S = load_game("fitil")
-check("fitil: fits in 20 KB", len(rom("game_fitil.bin")) <= 0x5000)
+k, S = load_low("fitil")
+check("fitil: fits below $8000 (loads at $0400)", len(rom("game_fitil.bin")) <= 0x7C00)
 run(k, 40, shot="fitil_setup.png")
 check("fitil: setup screen names the keys", "OYUNCU SAYISI" in screen_text(k) and "SOL SHIFT" in screen_text(k)
-      and "OKLAR" in screen_text(k), screen_text(k))
-hold(k, 0x08, 2); hold(k, 0x08, 2)        # 4 players
+      and "OKLAR" in screen_text(k) and "TUR SAYISI" in screen_text(k), screen_text(k))
+hold(k, 0x01, 2); hold(k, 0x01, 2)        # Right x2: 4 players
 check("fitil: player count", peek(k, S, "nplayers") == 4, f"{peek(k, S, 'nplayers')}")
-hold(k, 0x04, 2)                          # back to 3
+hold(k, 0x02, 2)                          # Left: back to 3
+hold(k, 0x04, 2); hold(k, 0x01, 2)        # Down -> TUR SAYISI, Right -> 5
+check("fitil: round target switches to 5", peek(k, S, "win_target") == 5, f"{peek(k, S, 'win_target')}")
+hold(k, 0x02, 2)                          # Left -> back to 3
+check("fitil: round target switches back to 3", peek(k, S, "win_target") == 3, f"{peek(k, S, 'win_target')}")
 hold(k, 0x10, 2)
-run(k, 5, shot="fitil_arena.png")
+run(k, 35, shot="fitil_arena.png")
 check("fitil: 3-player round starts", peek(k, S, "nplayers") == 3 and peek(k, S, "alive_count") == 3,
       f"n={peek(k, S, 'nplayers')} alive={peek(k, S, 'alive_count')}")
 G = lambda x, y: peek(k, S, "grid", y * 15 + x)
@@ -845,6 +864,30 @@ k.wr(S["_grid"] + 1 * 15 + 0, 0)          # pretend the left border cell next to
 hold(k, 0x02, 30)                         # P1 holds Left at (1,1)
 check("fitil: the border is never walkable", peek(k, S, "round_no") == 2 and peek(k, S, "px") == 1,
       f"round {peek(k, S, 'round_no')} px {peek(k, S, 'px')}")
+# shared pause menu: DEVAM and YENIDEN BASLA
+hold(k, 0x10, 2); run(k, 5)
+check("fitil: pause menu opens", "DURAKLADI" in screen_text(k) and "DEVAM" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 5)               # DEVAM
+check("fitil: pause DEVAM resumes", "DURAKLADI" not in screen_text(k) and peek(k, S, "round_no") == 2)
+hold(k, 0x10, 2); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 35)  # YENIDEN BASLA
+check("fitil: pause YENIDEN restarts match", peek(k, S, "round_no") == 1 and peek(k, S, "pwins") == 0)
+# give P1 2 wins and let P2+P3 blow themselves up -> P1 wins the match and slot 4 records KIR=1
+k.wr(S["_pwins"], 2)
+k.pads[1] = 0x80; k.pads[2] = 0x80
+run(k, 2); k.pads[1] = 0; k.pads[2] = 0
+run(k, 360)
+slot4 = k.ram[0x210 + 19 * 4:0x210 + 19 * 5]
+check("fitil: match win recorded in rekor slot 4 as KIR=1",
+      bytes(slot4[1:4]) == b"KIR" and (slot4[4] | (slot4[5] << 8) | (slot4[6] << 16)) == 1,
+      f"slot4={bytes(slot4[:10])}")
+# finish match_won -> back to setup -> start -> pause -> MENUYE DON
+run(k, 80)
+hold(k, 0x80, 2); run(k, 50)
+hold(k, 0x10, 2); run(k, 40)
+hold(k, 0x10, 2); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 20)
+check("fitil: pause MENUYE DON returns to boot ROM", k.pc >= 0xE000, f"pc={k.pc:04X}")
 
 #@ olimpiyat
 # Mahalle Olimpiyati v2: six events, lanes side by side, podium; runs from $0400. dbg_auto: the computer presses for the humans.
@@ -854,7 +897,7 @@ def ow(name, v, size=1, off=0):
     for i in range(size): k.wr(S["_" + name] + off + i, (v >> (8 * i)) & 255)
 def orr(name, size=1, off=0): return peek(k, S, name, off, size)
 run(k, 150, shot="olimpiyat_title.png")
-check("olimpiyat: title", "OYUNCU SAYISI" in screen_text(k) and "ZORLUK" in screen_text(k), screen_text(k))
+check("olimpiyat: title", "OYUNCU SAYISI" in screen_text(k) and "ZORLUK" in screen_text(k) and "SHIFT" in screen_text(k) and "AMI" in screen_text(k), screen_text(k))
 names = ("KOSU 100 M", "ENGELLI KOSU", "UZUN ATLAMA", "GULLE ATMA", "HALTER", "REFLEKS")
 shots = ("kosu", "engelli", "atlama", "gulle", "halter", "refleks")
 def play_event(ev, players, shot_at=300):
@@ -897,6 +940,40 @@ for _ in range(4000):
     if orr("fresh_rec") == 1: break
 check("olimpiyat: a new record is noticed", orr("fresh_rec") == 1 and orr("rec", 2) < 5000, orr("rec", 2))
 run(k, 5, shot="olimpiyat_rekor.png")
+# event record persists across restart in $02CE..$02DC
+saved_rec = orr("rec", 2)
+ol_save = bytes(k.ram[0x02CE:0x02DD])
+k, S = load_low("olimpiyat"); k.ram[0x02CE:0x02DD] = ol_save; run(k, 100)
+check("olimpiyat: event record persists across restart", orr("rec", 2) == saved_rec and saved_rec < 5000, f"got {orr('rec', 2)} want {saved_rec}")
+# shared pause menu during an event: DEVAM, YENIDEN BASLA, MENUYE DON
+ow("nplayers", 2); ow("dbg_ev", 1)
+for _ in range(600):
+    run(k, 1)
+    if "MAHALLE REKORU" in screen_text(k): break
+run(k, 15)                                                # let intro fade-in finish
+hold(k, 0x80, 2)
+for _ in range(400):
+    run(k, 1)
+    if "MARS!" in screen_text(k): break
+run(k, 10)
+hold(k, 0x10, 2); run(k, 5)
+check("olimpiyat: pause menu opens", "DURAKLADI" in screen_text(k) and "DEVAM" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 5)                               # DEVAM
+check("olimpiyat: pause DEVAM resumes", "DURAKLADI" not in screen_text(k))
+hold(k, 0x10, 2); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 40)            # YENIDEN BASLA -> back to event intro
+check("olimpiyat: pause YENIDEN restarts event", "MAHALLE REKORU" in screen_text(k) or "KOSU 100 M" in screen_text(k), screen_text(k))
+for _ in range(600):
+    run(k, 1)
+    if "MAHALLE REKORU" in screen_text(k): break
+run(k, 15)
+hold(k, 0x80, 2)
+for _ in range(400):
+    run(k, 1)
+    if "MARS!" in screen_text(k): break
+hold(k, 0x10, 2); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 20)
+check("olimpiyat: pause MENUYE DON returns to boot ROM", k.pc >= 0xE000, f"pc={k.pc:04X}")
 # a false start in the reflex event is a foul
 k, S = load_low("olimpiyat"); run(k, 100)
 ow("nplayers", 2); ow("dbg_ev", 6)
@@ -1107,12 +1184,22 @@ check("Select at power-up: the boot ROM menu lists the cartridge", "OYUN SEC" in
 
 #@ blok
 # ---------------------------------------------------------------- blok yagmuru
-k, S = load_game("blok")
-check("blok: fits in 20 KB", len(rom("game_blok.bin")) <= 0x5000)
+k, S = load_low("blok")
+check("blok: fits below $8000 (loads at $0400)", len(rom("game_blok.bin")) <= 0x7C00)
 run(k, 40, shot="blok_title.png")
-check("blok: title screen", "BASLANGIC SEVIYESI" in screen_text(k), screen_text(k))
+check("blok: title screen + rekor table", "BASLANGIC SEVIYESI" in screen_text(k) and "AMI" in screen_text(k), screen_text(k))
+check("blok: old $02E0 address unused", k.rd(0x02E0) == 0)
+# idle 20 seconds (1200 frames) starts attract-mode demo (fast-forward idle counter near 1200)
+k.wr(S["_title_idle"], 1195 & 0xFF); k.wr(S["_title_idle"] + 1, 1195 >> 8)
+run(k, 60, shot="blok_demo.png")
+check("blok: demo mode starts after 20s idle", k.rd(S["_demo_mode"]) == 1)
+run(k, 120)
+check("blok: demo AI drops pieces", any(k.rd(S["_board"] + i) for i in range(220)) or peek(k, S, "score", size=4) > 0)
+hold(k, 0x80, 2)                                    # any button exits demo back to title
+run(k, 55)
+check("blok: button exits demo to title", k.rd(S["_demo_mode"]) == 0 and "BASLANGIC SEVIYESI" in screen_text(k), screen_text(k))
 hold(k, 0x10, 2)
-run(k, 30, shot="blok_play.png")
+run(k, 55, shot="blok_play.png")
 check("blok: playfield", "SIRADAKI" in screen_text(k) and k.test == 0xB1)
 def key(k, code, frames=2):
     k.keys[code >> 3] |= 1 << (code & 7); run(k, frames)
@@ -1140,13 +1227,35 @@ run(k, 40, shot="blok_clear.png")
 check("blok: a full row is cleared and scored", peek(k, S, "lines", size=2) == 1 and peek(k, S, "score", size=4) >= 100
       and all(k.rd(BOARD + 21 * 10 + x) == 0 for x in range(10)),
       f"lines {peek(k, S, 'lines', size=2)} score {peek(k, S, 'score', size=4)} row {[k.rd(BOARD + 210 + x) for x in range(10)]}")
-# pieces stack up to the top: game over
+# shared pause menu: DEVAM, YENIDEN BASLA
+hold(k, 0x10, 2); run(k, 5)
+check("blok: pause menu opens", "DURAKLADI" in screen_text(k) and "DEVAM" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 5)                         # DEVAM
+check("blok: pause DEVAM resumes", "DURAKLADI" not in screen_text(k) and peek(k, S, "lines", size=2) == 1)
+hold(k, 0x10, 2); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 35)      # YENIDEN BASLA
+check("blok: pause YENIDEN restarts", "SIRADAKI" in screen_text(k) and peek(k, S, "lines", size=2) == 0 and peek(k, S, "score", size=4) == 0)
+# set a high score (> 1000) and top out -> OYUN BITTI -> YENI REKOR!
+k.wr(S["_score"], 0xD0); k.wr(S["_score"] + 1, 0x07); k.wr(S["_score"] + 2, 0); k.wr(S["_score"] + 3, 0)  # 2000
 for _ in range(40):
     hold(k, 0x08, 2)
     run(k, 30)
     if "OYUN BITTI" in screen_text(k): break
 run(k, 70, shot="blok_over.png")
 check("blok: topping out ends the game", "OYUN BITTI" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 35, shot="blok_rekor.png")
+check("blok: high score name entry appears", "YENI REKOR!" in screen_text(k), screen_text(k))
+hold(k, 0x08, 2); hold(k, 0x80, 2)                  # 'B'
+hold(k, 0x80, 2); hold(k, 0x80, 2)                  # 'B', 'B'
+run(k, 40)
+check("blok: high score saved in slot 1, $02E0 still empty",
+      bytes(k.ram[0x210 + 19 * 1 + 1:0x210 + 19 * 1 + 4]) == b"BBB" and k.rd(0x02E0) == 0 and "BBB" in screen_text(k),
+      f"slot1={bytes(k.ram[0x210 + 19:0x210 + 26])} 02E0={k.rd(0x02E0)}")
+# pause menu MENUYE DON returns to boot ROM
+hold(k, 0x10, 2); run(k, 40)                        # start game
+hold(k, 0x10, 2); run(k, 5)                         # pause
+hold(k, 0x04, 2); hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 20)
+check("blok: pause MENUYE DON returns to boot ROM", k.pc >= 0xE000, f"pc={k.pc:04X}")
 
 #@ tilsim
 # ---------------------------------------------------------------- tilsim
@@ -1353,9 +1462,9 @@ check("tilsim: Esc leaves the game (the boot ROM runs again)", k.pc >= 0xE000, f
 # ---------------------------------------------------------------- koridor 64
 k, S = load_low("koridor")
 check("koridor: fits below $8000 (loads at $0400)", len(rom("game_koridor.bin")) <= 0x7C00)
-run(k, 60, shot="koridor_title.png")
-check("koridor: title names the keys", "SHIFT" in screen_text(k) and "OKLAR" in screen_text(k), screen_text(k))
-hold(k, 0x10, 2); run(k, 20, shot="koridor_play.png")
+run(k, 80, shot="koridor_title.png")
+check("koridor: title names the keys and rekor table", "SHIFT" in screen_text(k) and "OKLAR" in screen_text(k) and "AMI" in screen_text(k), screen_text(k))
+hold(k, 0x10, 2); run(k, 30, shot="koridor_play.png")
 check("koridor: level 1 with its HUD", "DEPO" in screen_text(k) and "MERMI" in screen_text(k), screen_text(k))
 # the view is drawn: wall tiles (96..223) fill the middle row of the view
 mid = [k.ppu.vram[0x4000 + 2 * (12 * 64 + c)] for c in range(40)]
@@ -1379,18 +1488,42 @@ for _ in range(6):
     k.pads[0] = 0x80; run(k, 4); k.pads[0] = 0; run(k, 14)
 check("koridor: shooting the demon kills it", k.rd(S["_kills"]) == 1 and k.rd(S["_ammo"]) < 30,
       f"kills {k.rd(S['_kills'])} ammo {k.rd(S['_ammo'])}")
+# shared pause menu: DEVAM and YENIDEN BASLA
+hold(k, 0x10, 4); run(k, 5)
+check("koridor: pause menu opens", "DURAKLADI" in screen_text(k) and "DEVAM" in screen_text(k), screen_text(k))
+hold(k, 0x80, 2); run(k, 6)                         # DEVAM
+check("koridor: pause DEVAM resumes", "DURAKLADI" not in screen_text(k) and k.rd(S["_kills"]) == 1)
+hold(k, 0x10, 4); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 30)      # YENIDEN BASLA
+check("koridor: pause YENIDEN restarts level", k.rd(S["_kills"]) == 0 and "DEPO" in screen_text(k))
 setp(2.5, 4.6, 256)                                 # walk south into the door at (2,6)
 k.pads[0] = 0x08; run(k, 40); k.pads[0] = 0; run(k, 4)
 check("koridor: walking into a door opens it", k.rd(S["_map"] + 6 * 32 + 2) == 0)
 check("koridor: walls stop the player", k.rd(S["_py"] + 1) < 9)
 setp(17.5, 10.6, 256)                               # the exit portal at (17,11)
 k.pads[0] = 0x08; run(k, 30); k.pads[0] = 0; run(k, 30, shot="koridor_exit.png")
-check("koridor: the portal ends the level", "BOLUM BITTI" not in screen_text(k) and k.rd(S["_won"]) == 1, screen_text(k))
+check("koridor: the portal ends the level", "SIRADAKI KAT" in screen_text(k) and k.rd(S["_won"]) == 1, screen_text(k))
 hold(k, 0x10, 4); run(k, 40)
 check("koridor: level 2 follows", k.rd(S["_level"]) == 2 and "REAKTOR" in screen_text(k), screen_text(k))
-k.keys[0x76 >> 3] |= 1 << (0x76 & 7)                # Esc: back to the menu
-run(k, 3)
-check("koridor: Esc leaves the game", k.pc >= 0xE000, f"pc {k.pc:04X}")
+# win level 2 with high score -> ZAFER! -> YENI REKOR! (slot 6)
+k.wr(S["_score"], 0xD0); k.wr(S["_score"] + 1, 0x07)  # 2000 (> default 1500)
+setp(16.5, 16.6, 256)                               # level 2 exit portal at (16,17)
+k.pads[0] = 0x08; run(k, 30); k.pads[0] = 0; run(k, 30)
+check("koridor: level 2 victory banner", "USSU GOLGELERDEN" in screen_text(k), screen_text(k))
+hold(k, 0x10, 4); run(k, 25, shot="koridor_rekor.png")
+check("koridor: high score name entry opens", "YENI REKOR!" in screen_text(k), screen_text(k))
+hold(k, 0x08, 2); hold(k, 0x80, 2)                  # 'B'
+hold(k, 0x80, 2); hold(k, 0x80, 2)                  # 'B', 'B'
+run(k, 30)
+slot6 = k.ram[0x210 + 19 * 6:0x210 + 19 * 7]
+check("koridor: high score saved in slot 6",
+      bytes(slot6[1:4]) == b"BBB" and (slot6[4] | (slot6[5] << 8)) >= 2000,
+      f"slot6={bytes(slot6[:8])}")
+# start again -> pause -> MENUYE DON returns to boot ROM
+hold(k, 0x10, 2); run(k, 30)
+hold(k, 0x10, 4); run(k, 5)
+hold(k, 0x04, 2); hold(k, 0x04, 2); hold(k, 0x80, 2); run(k, 20)
+check("koridor: pause MENUYE DON returns to boot ROM", k.pc >= 0xE000, f"pc {k.pc:04X}")
 
 #@ ses
 # ---------------------------------------------------------------- sound: APU model, sound engine
@@ -1558,11 +1691,12 @@ def plays_music(k, S, frames=120):
     run(k, frames)
     loud = {r >> 2 for f, r, v in k.apu_log if r < 16 and (r & 3) == 2 and v & 15}
     return k.rd(S["_ses_playing"]) == 1 and len(loud) >= 2, loud
-for g, low in (("blok", 0), ("yildiz", 1), ("fitil", 0), ("olimpiyat", 1), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
+for g, low in (("blok", 1), ("yildiz", 1), ("fitil", 1), ("olimpiyat", 1), ("koridor", 1), ("tilsim", 1), ("kristal", 1)):
     k, S = load_low(g) if low else load_game(g)
     ok, loud = plays_music(k, S)
     check(f"{g}: its title music plays (channels {sorted(loud)})", ok)
-    check(f"{g}: no old k_sfx effects linked", g in ("yildiz", "olimpiyat") or "_sfx_std_blip" not in S)       # (yildiz: the shared high score screen uses k_sfx)
+    shared = any(n in S for n in ("_rekor_isim_gir", "_durak"))     # the shared name entry and pause menu (lib/rekor.c, lib/durak.c) use k_sfx
+    check(f"{g}: no old k_sfx effects linked (only through the shared screens)", g in ("yildiz", "olimpiyat") or shared or "_sfx_std_blip" not in S)
 k, S = load_low("tilsim")
 ek = rom("game_tilsim.bin.ek")
 run(k, 120)

@@ -9,10 +9,17 @@
 #include <cc65.h>
 #include "konsol.h"
 #include "bigtext.h"
+#include "durak.h"
+#include "rekor.h"
+#include "fade.h"
+#pragma rodata-name (push, "EKDATA")
 #include "art.h"
+#pragma rodata-name (pop)
 #include "tables.h"
 #include "ses.h"
 #include "muzik.h"
+
+#define REKOR_SLOT 6
 
 #define COLS 40
 #define VIEW_Y 2                /* first tile row of the view */
@@ -45,7 +52,9 @@ unsigned char ne;
 unsigned ex[MAXE], ey[MAXE];
 unsigned char etype[MAXE], estate[MAXE], ehp[MAXE], etimer[MAXE], eatk[MAXE], epain[MAXE];
 unsigned char hp, ammo, kills, nkill, level, fire_t, hurt_t, spark_t, bob, moving, dead, won;
+unsigned score;
 static unsigned char hud_hp = 255, hud_ammo = 255, hud_kills = 255;
+static unsigned hud_score = 65535u;
 unsigned char ticks_run;        /* for the tests: logic ticks so far (wraps) */
 unsigned char frames_drawn;
 
@@ -263,7 +272,7 @@ static void move_player(int mvx, int mvy) {
 
 static void hud_message(const char *s, unsigned char pal) {
     k_fill_tiles(0, 0, 40, 2, ' ', 0);
-    k_print((40 - big_len(s)) >> 1, 0, s, pal);
+    k_print((40 - big_len(s)) >> 1, 1, s, pal);
 }
 
 static void hurt(unsigned char d) {
@@ -293,6 +302,7 @@ static void shoot(void) {
     if (ehp[best] > 1 + (k_rand() & 1)) { ehp[best] -= 1 + (k_rand() & 1); epain[best] = 10; }
     else {
         ehp[best] = 0; estate[best] = S_DEAD; eatk[best] = 0; ++kills;
+        score += 100;
         ses_efekt(sfx_olum);
     }
 }
@@ -305,8 +315,8 @@ static void enemies(void) {
         d = adist(ex[i], ey[i], px, py);
         if (etype[i] != E_DEMON) {                       /* items */
             if (d < 0x90) {
-                if (etype[i] == E_MED && hp < 100) { hp = hp > 75 ? 100 : hp + 25; estate[i] = S_GONE; ses_efekt(sfx_toplama); }
-                else if (etype[i] == E_AMMO) { ammo = ammo > 87 ? 99 : ammo + 12; estate[i] = S_GONE; ses_efekt(sfx_toplama); }
+                if (etype[i] == E_MED && hp < 100) { hp = hp > 75 ? 100 : hp + 25; score += 25; estate[i] = S_GONE; ses_efekt(sfx_toplama); }
+                else if (etype[i] == E_AMMO) { ammo = ammo > 87 ? 99 : ammo + 12; score += 25; estate[i] = S_GONE; ses_efekt(sfx_toplama); }
                 else if (etype[i] == E_EXIT) won = 1;
             }
             continue;
@@ -380,6 +390,7 @@ static void hud_static(void) {
     k_print(2, 28, "BOLUM", 2); k_print_num(8, 28, level, 1, 0);
     k_print(12, 28, "SHIFT ATES  CTRL+OK YANA", 0);
     hud_hp = hud_ammo = hud_kills = 255;
+    hud_score = 65535u;
 }
 
 static void hud_update(void) {
@@ -388,6 +399,10 @@ static void hud_update(void) {
     if (kills != hud_kills) {
         hud_kills = kills;
         k_print_num(33, 26, kills, 2, 0); k_print(35, 26, "/", 0); k_print_num(36, 26, nkill, 2, 0);
+    }
+    if (score != hud_score) {
+        hud_score = score;
+        k_seg_number(score > 9999 ? 9999 : score);
     }
 }
 
@@ -423,8 +438,21 @@ static void make_big_demons(void) {
     }
 }
 
+static void load_palettes(void) {
+    k_palette(PAL_W + 0, pal_w0t, 16); k_palette(PAL_W + 1, pal_w0b, 16);
+    k_palette(PAL_W + 2, pal_w1t, 16); k_palette(PAL_W + 3, pal_w1b, 16);
+    k_palette(PAL_W + 4, pal_w2t, 16); k_palette(PAL_W + 5, pal_w2b, 16);
+    k_palette(PAL_W + 6, pal_w3t, 16); k_palette(PAL_W + 7, pal_w3b, 16);
+    k_palette(PAL_EN, pal_enemy, 16); k_palette(PAL_GUN, pal_weapon, 16); k_palette(PAL_ITEM, pal_items, 16);
+    k_palette(PAL_BIG, pal_big, 16);
+}
+
 static void wait_start(void) {
-    do k_wait_frame(); while (!((pad_new[0] | pad_new[1]) & (BTN_START | BTN_A)));
+    for (;;) {
+        k_wait_frame();
+        if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) { k_fade_out(6); k_menu(); }
+        if ((pad_new[0] | pad_new[1]) & (BTN_START | BTN_A)) break;
+    }
 }
 
 static void title(void) {
@@ -432,25 +460,24 @@ static void title(void) {
     k_clear_map();
     ses_muzik(mus_baslik);
     big_reset();
-    big_center(3, "KORIDOR 64");
-    k_print(6, 7, "USSUN KORIDORLARINI GOLGELER", 0);
-    k_print(6, 8, "BASTI. HEPSINI TEMIZLE, YESIL", 0);
-    k_print(6, 9, "KAPIDAN (PORTAL) CIK.", 0);
-    k_print(5, 12, "OKLAR / W S     YURU", 2);
-    k_print(5, 13, "OKLAR / A D     DON", 2);
-    k_print(5, 14, "CTRL + SOL/SAG  YANA KAY", 2);
-    k_print(5, 15, "SHIFT           ATES ET", 2);
-    k_print(5, 16, "KAPIYA YURU     KAPI ACILIR", 2);
-    k_print(5, 17, "SPACE           DURAKLAT", 2);
-    k_print(5, 18, "ESC             MENU", 2);
-    k_print(5, 21, "KIRMIZI ARTI: CAN   SARI: MERMI", 0);
-    k_print(9, 25, "SPACE / ENTER: BASLA", 1);
+    big_center(2, "KORIDOR 64");
+    k_print(5, 6, "GOLGELERI TEMIZLE, PORTALA ULAS", 0);
+    k_print(4, 8, "OKLAR/WASD:YURU/DON  CTRL:YANA", 2);
+    k_print(4, 10, "SHIFT:ATES  SPACE:DUR  ESC:MENU", 2);
+    k_print(4, 12, "KIRMIZI ARTI:CAN   SARI:MERMI", 0);
+    k_print(14, 15, "EN IYI PUAN", 1);
+    rekor_goster(REKOR_SLOT, 14, 17, 0);
+    k_print(10, 22, "SPACE / ENTER: BASLA", 1);
     k_sprite(0, 24, 12, S_ew32_0, PAL_EN); k_sprite(1, 40, 12, S_ew32_1, PAL_EN);
     k_sprite(2, 24, 28, S_ew32_2, PAL_EN); k_sprite(3, 40, 28, S_ew32_3, PAL_EN);
     k_sprite(4, 264, 12, S_ea32_0, PAL_EN); k_sprite(5, 280, 12, S_ea32_1, PAL_EN);
     k_sprite(6, 264, 28, S_ea32_2, PAL_EN); k_sprite(7, 280, 28, S_ea32_3, PAL_EN);
     k_hide_sprites(8);
+    load_palettes();
+    k_fade_in(6);
     wait_start();
+    k_hide_sprites(0);
+    k_fade_out(6);
 }
 
 static void banner(const char *a, const char *b) {
@@ -459,12 +486,16 @@ static void banner(const char *a, const char *b) {
     big_reset();
     big_center(9, a);
     k_print((40 - big_len(b)) >> 1, 14, b, 0);
-    k_print(9, 20, "SPACE / ENTER: DEVAM", 1);
+    k_print(14, 17, "PUAN", 2);
+    k_print_num(19, 17, score, 5, 0);
+    k_print(9, 21, "SPACE / ENTER: DEVAM", 1);
+    load_palettes();
+    k_fade_in(6);
 }
 
-/* plays one level; returns 1 when the exit is reached, 0 when the player dies */
+/* plays one level; returns 1 when the exit is reached, 0 when the player dies, 2 to restart */
 static unsigned char play(void) {
-    unsigned char last, n, paused = 0;
+    unsigned char last, n, r;
     load_level();
     k_hide_sprites(0);
     dead = 0; won = 0; fire_t = 0; spark_t = 0; hurt_t = 0;
@@ -472,12 +503,19 @@ static unsigned char play(void) {
     hud_static();
     hud_message(level == 1 ? "BOLUM 1: DEPO" : "BOLUM 2: REAKTOR", 1);
     ses_muzik(level == 1 ? mus_depo : mus_reaktor);
+    render_view();
+    place_sprites();
+    k_wait_frame();
+    blit_view();
+    hud_update();
+    load_palettes();
+    k_fade_in(6);
     last = frame_count;
     for (;;) {
         n = frame_count - last;
         last = frame_count;
         if (n > 4) n = 4;
-        if (!paused) while (n--) tick();
+        while (n--) tick();
         render_view();
         place_sprites();
         k_wait_frame();
@@ -485,49 +523,74 @@ static unsigned char play(void) {
         flash_palettes(hurt_t ? 1 : 0);
         hud_update();
         ++frames_drawn;
+        if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) { k_fade_out(6); k_menu(); }
         if ((pad_new[0] | pad_new[1]) & BTN_START) {
-            paused = !paused;
-            hud_message(paused ? "DURAKLADI" : "", 1);
-            ses_ses(paused ? 4 : 15);
+            k_hide_sprites(0);
+            r = durak(0);
+            if (r == DURAK_MENU) { k_fade_out(6); k_menu(); }
+            if (r == DURAK_YENIDEN) { k_fade_out(6); return 2; }
+            last = frame_count;
+            continue;
         }
         if (dead) { flash_palettes(1); ses_ses(15); ses_muzik(mus_oldun); return 0; }
-        if (won) { ses_ses(15); ses_muzik(mus_zafer); return 1; }
+        if (won) { ses_ses(15); ses_muzik(mus_zafer); score += 500 + (unsigned)hp * 5; return 1; }
     }
 }
 
 void main(void) {
+    unsigned char res;
+    signed char sira;
+    char name[3];
+    k_ek_yukle();
     k_init();
     big_init(slots, 14, PAL_BIG);
-    k_palette(PAL_W + 0, pal_w0t, 16); k_palette(PAL_W + 1, pal_w0b, 16);
-    k_palette(PAL_W + 2, pal_w1t, 16); k_palette(PAL_W + 3, pal_w1b, 16);
-    k_palette(PAL_W + 4, pal_w2t, 16); k_palette(PAL_W + 5, pal_w2b, 16);
-    k_palette(PAL_W + 6, pal_w3t, 16); k_palette(PAL_W + 7, pal_w3b, 16);
-    k_palette(PAL_EN, pal_enemy, 16); k_palette(PAL_GUN, pal_weapon, 16); k_palette(PAL_ITEM, pal_items, 16);
+    load_palettes();
+    k_fade_snap();
+    k_fade_level(0);
     k_vcopy((unsigned)T_fill << 5, tiles_data + 16 * 32, sizeof(tiles_data) - 16 * 32);
     make_wall_tiles();
     k_vcopy(0x2000, sprites_data, sizeof(sprites_data));
     make_big_demons();
-    k_palette(PAL_BIG, pal_big, 16);
+    rekor_baslat(REKOR_SLOT, 1500);
     for (;;) {
         title();
-        level = 1; hp = 100; ammo = 30;
+        level = 1; hp = 100; ammo = 30; score = 0;
         for (;;) {
-            if (play()) {
+            res = play();
+            if (res == 2) {
+                hp = 100; if (ammo < 30) ammo = 30;
+                continue;
+            }
+            if (res == 1) {
+                k_fade_out(6);
                 if (level == 2) {
                     banner("ZAFER!", "USSU GOLGELERDEN TEMIZLEDIN.");
                     wait_start();
+                    k_fade_out(6);
+                    sira = rekor_sira(REKOR_SLOT, score);
+                    if (sira >= 0) {
+                        k_clear_map();
+                        load_palettes();
+                        k_fade_in(6);
+                        rekor_isim_gir(name, score, (unsigned char)sira, 1);
+                        rekor_ekle(REKOR_SLOT, (unsigned char)sira, name, score);
+                        k_fade_out(6);
+                    }
                     break;
                 }
                 banner("BOLUM BITTI", "SIRADAKI KAT: REAKTOR");
                 wait_start();
+                k_fade_out(6);
                 ++level;
                 if (hp < 50) hp = 50;
                 if (ammo < 20) ammo = 20;
             } else {
                 unsigned char t;
                 for (t = 0; t < 60; ++t) k_wait_frame();
+                k_fade_out(6);
                 banner("OLDUN", "BOLUM BASTAN BASLAYACAK.");
                 wait_start();
+                k_fade_out(6);
                 hp = 100; if (ammo < 30) ammo = 30;
             }
         }

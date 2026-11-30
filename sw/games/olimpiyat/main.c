@@ -15,6 +15,7 @@
 #include "fade.h"
 #include "kamera.h"
 #include "rekor.h"
+#include "durak.h"
 #pragma rodata-name (push, "EKDATA")
 #include "art.h"
 #pragma rodata-name (pop)
@@ -58,6 +59,33 @@ int wind;                                      /* -3 .. 3 */
 unsigned dbg_loops;
 u8 dbg_ev, dbg_auto;                           /* test hooks: start with this event + 1 (0 = off); the computer presses for the humans */
 u8 scene;
+u8 paused_restart;                             /* 1 when DURAK_YENIDEN was chosen in pause menu */
+
+#define OL_SAVE ((volatile u8 *)0x02CE)        /* 'O','L', rec[0..5] (12 bytes), xor^0xA5 (15 bytes in $02CE..$02DC) */
+static u8 ol_sv[15];
+
+static void rec_save(void) {
+    u8 i, c = 0xA5;
+    ol_sv[0] = 'O'; ol_sv[1] = 'L';
+    for (i = 0; i < N_EV; ++i) {
+        ol_sv[2 + i * 2] = (u8)rec[i];
+        ol_sv[3 + i * 2] = (u8)(rec[i] >> 8);
+    }
+    for (i = 2; i < 14; ++i) c ^= ol_sv[i];
+    ol_sv[14] = c;
+    for (i = 0; i < 15; ++i) OL_SAVE[i] = ol_sv[i];
+}
+
+static void rec_load(void) {
+    u8 i, c = 0xA5;
+    for (i = 0; i < 15; ++i) ol_sv[i] = OL_SAVE[i];
+    for (i = 0; i < N_EV; ++i) rec[i] = def_rec[i];
+    if (ol_sv[0] != 'O' || ol_sv[1] != 'L') return;
+    for (i = 2; i < 14; ++i) c ^= ol_sv[i];
+    if (c != ol_sv[14]) return;
+    for (i = 0; i < N_EV; ++i)
+        rec[i] = (unsigned)ol_sv[2 + i * 2] | ((unsigned)ol_sv[3 + i * 2] << 8);
+}
 
 static unsigned rpos[4], rspd[4];              /* pos >> 4 = pixels */
 static u8 rjump[4], rdone[4], rstun[4];
@@ -180,10 +208,20 @@ static void build(u8 sc, unsigned cols) {
 }
 
 static void fr(void) {
+    u8 r;
     k_wait_frame();
     ++dbg_loops; ++frame_ctr;
     cycle();
     if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) k_menu();
+    if (!dbg_auto && scene != SC_PODIUM && scene != SC_TITLE && ((pad_new[0] | pad_new[1]) & BTN_START)) {
+        k_hide_sprites(0);
+        k_split(0, 0, 0); k_split2(0, 0, 0); k_scroll(0, 0);
+        r = durak(0);
+        if (r == DURAK_MENU) { k_fade_out(8); k_menu(); }
+        if (r == DURAK_YENIDEN) paused_restart = 1;
+        kam_uygula();
+        k_split2(190, 0, 0);
+    }
 }
 
 /* the computer presses for a human when the test says so */
@@ -197,19 +235,22 @@ static void draw_runner(u8 i, int wx, int y, u8 pat, u8 shadow, int row_y) {
 
 /* ---------------------------------------------------------------- scoring and records */
 static void award(u8 ev) {
-    u8 i, j, place;
+    u8 i, j, place, top = 0;
     for (i = 0; i < nplayers; ++i) {
         place = 0;
         for (j = 0; j < nplayers; ++j)
             if (low_wins[ev] ? res[j] < res[i] : res[j] > res[i]) ++place;
         gain[i] = 4 - place; pts[i] += gain[i];
+        if (pts[i] > top) top = pts[i];
     }
+    k_seg_number((unsigned)top * 100);
 }
 
 static void check_record(u8 ev, u8 p) {
     if (res[p] == 0 || res[p] == 9999) return;
     if (low_wins[ev] ? res[p] < rec[ev] : res[p] > rec[ev]) {
         rec[ev] = res[p]; fresh_rec = 1;
+        rec_save();
         speaker("YENI REKOR!");
         ses_efekt(sfx_rekor); k_flash(8);
     }
@@ -235,7 +276,7 @@ static void race(u8 ev) {
     speaker("MARS!");
     frame_t = 0; n_done = 0;
     while (n_done < nl && frame_t < 3000) {
-        fr(); ++frame_t;
+        fr(); if (paused_restart) return; ++frame_t;
         lead_px = 0;
         for (i = 0; i < nl; ++i) {
             if (rdone[i]) { rspd[i] -= rspd[i] > 2 ? 2 : rspd[i]; }
@@ -315,7 +356,7 @@ static void atlama(void) {
             ses_muzik(mus_atlama);
             x = 0; spd = 0; jumped = 0; last_btn[p] = 0;
             while (!jumped && x < line_x + 40) {
-                fr();
+                fr(); if (paused_restart) return;
                 f = padn(p);
                 if ((f & BTN_A) && last_btn[p] != BTN_A) { spd += 7; last_btn[p] = BTN_A; }
                 else if ((f & BTN_B) && last_btn[p] != BTN_B) { spd += 7; last_btn[p] = BTN_B; }
@@ -334,7 +375,7 @@ static void atlama(void) {
                 ses_efekt(sfx_atla);
                 ang = 0; dir = 1; f = 0;
                 for (t = 0; t < 200 && !f; ++t) {                    /* the angle gauge sweeps 0 .. 90 */
-                    fr(); ang += dir * 3; if (ang >= 90) dir = -1; if (ang <= 0) dir = 1;
+                    fr(); if (paused_restart) return; ang += dir * 3; if (ang >= 90) dir = -1; if (ang <= 0) dir = 1;
                     k_fill_tiles(10, 27, 20, 1, T_bar_e, PAL_UI); k_fill_tiles(10, 27, (u8)((ang * 20) / 90), 1, T_bar_f, PAL_UI);
                     draw_runner(0, START_X + x, LANE_Y0 + 20, S_jump, 0, 0);
                     if ((padn(p) & BTN_A) || (dbg_auto && ang > 40)) f = 1;
@@ -345,14 +386,14 @@ static void atlama(void) {
                 if (d < 60) d = 60;
                 t = d / 60 + 1;
                 for (f = 0; f < 36; ++f) {
-                    fr();
+                    fr(); if (paused_restart) return;
                     x += t;
                     kam_takip(START_X + x, 6); kam_uygula();
                     draw_runner(0, START_X + x, LANE_Y0 + 16 - (18 - iabs((int)f - 18)), S_jump, 0, 0);
                 }
                 draw_runner(0, START_X + x, LANE_Y0 + 32, S_cheer, 1, LANE_Y0 + 24);
                 d += 300;
-                say("OLCUM:", 1); show_value(E_ATLAMA, 8, 0, d, 1);
+                say("OLCUM:", 1); show_value(E_ATLAMA, 9, 1, d, 1);
                 ses_efekt(sfx_olcum);
                 wait(60);
             }
@@ -379,7 +420,7 @@ static void gulle(void) {
         ses_muzik(mus_gulle);
         spd = 0; last_btn[p] = 0; rel = 0; ang = 0; dir = 1;
         for (t = 0; t < 400 && !rel; ++t) {
-            fr();
+            fr(); if (paused_restart) return;
             f = padn(p);
             if ((f & BTN_A) && last_btn[p] != BTN_A) { spd += 8; last_btn[p] = BTN_A; }
             else if ((f & BTN_B) && last_btn[p] != BTN_B) { spd += 8; last_btn[p] = BTN_B; }
@@ -397,14 +438,14 @@ static void gulle(void) {
         if (d < 80) d = 80;
         bx = 72; by = 130;
         for (k = 0; k < 40; ++k) {
-            fr();
+            fr(); if (paused_restart) return;
             bx += d / 90 + 2; by = 130 - (30 - iabs(k - 20) * 3 / 2) + (k > 20 ? (k - 20) / 2 : 0);
             k_sprite(SPR_MISC, bx, by, S_ball, PAL_FX);
             draw_runner(0, 56, 138, S_throw, 1, 130);
         }
         k_sprite(SPR_MISC, bx, 146, S_ball, PAL_FX);
         res[p] = (unsigned)(d + 300);
-        say("OLCUM:", 1); show_value(E_GULLE, 8, 0, res[p], 1);
+        say("OLCUM:", 1); show_value(E_GULLE, 9, 1, res[p], 1);
         ses_efekt(sfx_olcum);
         check_record(E_GULLE, p);
         wait(70);
@@ -426,7 +467,7 @@ static void halter(void) {
         ses_muzik(mus_halter);
         hits = 0; bal = 0; drift = 1;
         for (t = 0; t < 600; ++t) {
-            fr();
+            fr(); if (paused_restart) return;
             if (!(t & 15)) drift = (int)(k_rand() % 5) - 2;
             bal += drift;
             f = pad[p];
@@ -445,7 +486,7 @@ static void halter(void) {
         }
         ses_dur();
         res[p] = hits * 10 + (hits >= 10 ? 20 : 0);
-        say("KALDIRILAN:", 1); show_value(E_HALTER, 12, 0, res[p], 1);
+        say("KALDIRILAN:", 1); show_value(E_HALTER, 14, 1, res[p], 1);
         check_record(E_HALTER, p);
         wait(70);
     }
@@ -466,16 +507,16 @@ static void refleks(void) {
         k_sprite(SPR_MISC + 2, 220, LANE_Y0 + 16, S_flagpole, PAL_FX);
         wt = 90 + (k_rand() & 127) + (k_rand() & 63);
         early = 0;
-        while (wt--) { fr(); if (pad_new[p] & BTN_A) { early = 1; break; } }
+        while (wt--) { fr(); if (paused_restart) return; if (pad_new[p] & BTN_A) { early = 1; break; } }
         if (early) { say("ERKEN! FAUL", 3); ses_efekt(sfx_faul); res[p] = 9999; }
         else {
             ses_dur(); ses_efekt(sfx_sinyal);
             k_sprite(SPR_MISC + 1, 150, LANE_Y0 + 4, S_pistol, PAL_FX); k_flash(2);
             speaker("SIMDI!");
             t = 0;
-            do { fr(); ++t; } while (!(pad_new[p] & BTN_A) && t < 250 && !(dbg_auto && t > 14));
+            do { fr(); if (paused_restart) return; ++t; } while (!(pad_new[p] & BTN_A) && t < 250 && !(dbg_auto && t > 14));
             res[p] = (unsigned)t * 50 / 3;
-            say("SURE:", 1); show_value(E_REFLEKS, 8, 0, res[p], 1);
+            say("SURE:", 1); show_value(E_REFLEKS, 9, 1, res[p], 1);
             check_record(E_REFLEKS, p);
             draw_runner(0, 140, LANE_Y0 + 28, S_cheer, 1, LANE_Y0 + 20);
         }
@@ -586,6 +627,7 @@ static u8 menu_event(void) {
     for (;;) {
         for (p = 0; p < 7; ++p) k_tile(10, 8 + p * 2, p == sel ? '>' : ' ', 1);
         k_wait_frame();
+        if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) k_menu();
         if (dbg_auto) return 255;
         p = any_new();
         if ((p & BTN_DOWN) && sel < 6) { ++sel; ses_efekt(sfx_tik); }
@@ -604,21 +646,24 @@ static void title(void) {
     big_reset();
     big_center(1, "MAHALLE");
     big_center(3, "OLIMPIYATI");
-    ctext(14, "OYUNCU SAYISI:  ", 0);
-    ctext(16, "ZORLUK:  ", 0);
-    ctext(18, "YUKARI ASAGI: ZORLUK", 2);
-    ctext(20, "SOL SAG: OYUNCU SAYISI", 2);
-    ctext(26, "A: BASLA", 1);
+    ctext(12, "OYUNCU SAYISI:  ", 0);
+    ctext(14, "ZORLUK:  ", 0);
+    ctext(16, "SHIFT:A  CTRL:B  OKLAR:YON", 2);
+    ctext(18, "SPACE:DUR   ESC:MENU", 2);
+    ctext(20, "EN IYI PUAN", 1);
+    rekor_goster(5, 14, 22, 0);
+    ctext(27, "A / SPACE: BASLA", 1);
     load_pal();
     ses_muzik(mus_baslik);
+    k_seg_number((unsigned)rekor_puan(5, 0));
     k_fade_in(10);
     for (;;) {
         k_wait_frame(); ++f; ++dbg_loops;
         cycle();
         kam_uygula();
-        k_print_num(28, 14, nplayers, 1, 1);
-        k_print(25, 16, diff == 0 ? "KOLAY " : diff == 1 ? "NORMAL" : "ZOR   ", nplayers == 1 ? 1 : 0);
-        for (p = 0; p < 4; ++p) k_sprite(p, 60 + p * 64, 178 + ((f >> 4) & 1) * 2, (u8)(S_run0 + ((f >> 3) & 3)), PAL_ATH + p);
+        k_print_num(28, 12, nplayers, 1, 1);
+        k_print(25, 14, diff == 0 ? "KOLAY " : diff == 1 ? "NORMAL" : "ZOR   ", nplayers == 1 ? 1 : 0);
+        for (p = 0; p < 4; ++p) k_sprite(p, 60 + p * 64, 62 + ((f >> 4) & 1) * 2, (u8)(S_run0 + ((f >> 3) & 3)), PAL_ATH + p);
         if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) k_menu();
         p = any_new();
         if ((p & BTN_RIGHT) && nplayers < 4) { ++nplayers; ses_efekt(sfx_tik); }
@@ -635,16 +680,20 @@ static void title(void) {
 
 static void play_event(u8 ev) {
     u8 i;
-    cur_ev = ev; fresh_rec = 0;
-    for (i = 0; i < 4; ++i) { res[i] = low_wins[ev] ? 9999 : 0; gain[i] = 0; }
-    intro(ev);
-    switch (ev) {
-    case E_KOSU: case E_ENGELLI: race(ev); for (i = 0; i < nplayers; ++i) check_record(ev, i); break;
-    case E_ATLAMA: atlama(); break;
-    case E_GULLE: gulle(); break;
-    case E_HALTER: halter(); break;
-    default: refleks(); break;
-    }
+    cur_ev = ev;
+    do {
+        paused_restart = 0;
+        fresh_rec = 0;
+        for (i = 0; i < 4; ++i) { res[i] = low_wins[ev] ? 9999 : 0; gain[i] = 0; }
+        intro(ev);
+        switch (ev) {
+        case E_KOSU: case E_ENGELLI: race(ev); if (!paused_restart) for (i = 0; i < nplayers; ++i) check_record(ev, i); break;
+        case E_ATLAMA: atlama(); break;
+        case E_GULLE: gulle(); break;
+        case E_HALTER: halter(); break;
+        default: refleks(); break;
+        }
+    } while (paused_restart);
     award(ev);
     table(ev);
 }
@@ -661,7 +710,7 @@ void main(void) {
     PPU_CTRL = CTRL_NMI | CTRL_BG | CTRL_SPR | CTRL_RASTER;
     k_seed(0x0A11);
     rekor_baslat(5, 1200UL);
-    for (i = 0; i < N_EV; ++i) rec[i] = def_rec[i];
+    rec_load();
     nplayers = 2; diff = 1;
     for (;;) {
         title();

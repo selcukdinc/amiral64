@@ -7,6 +7,11 @@
 #include "art.h"
 #include "ses.h"
 #include "muzik.h"
+#include "durak.h"
+#include "rekor.h"
+#include "fade.h"
+
+#define REKOR_SLOT 4
 
 #define AW 15
 #define AH 11
@@ -30,8 +35,10 @@ enum { F_C, F_H, F_V, F_L, F_R, F_U, F_D };
 unsigned char grid[AH][AW];
 unsigned char flame[AH][AW];
 unsigned char fshape[AH][AW];
-unsigned char nplayers, alive_count, round_no;
+unsigned char nplayers, alive_count, round_no, win_target;
 unsigned char px[4], py[4], palive[4], pmax[4], prange[4], pspeed[4], pwins[4];
+unsigned total_wins[4];
+static const char *const color_name[4] = { "KIR", "MAV", "YES", "SAR" };
 signed char pdx[4], pdy[4];
 unsigned char pstep[4];            /* pixels moved towards the next cell */
 unsigned char pface[4];            /* 0 down, 1 up, 2 right, 3 left */
@@ -91,11 +98,48 @@ static void scores(void) {
     k_print(1, 1, "TUR", 1);
     k_print_num(5, 1, round_no, 1, 0);
     for (i = 0; i < nplayers; ++i) {
-        x = 9 + i * 8;
+        x = 8 + i * 8;
         k_tile(x, 1, T_head, PAL_P1 + i);
         k_print_num(x + 1, 1, i + 1, 1, 0);
-        for (j = 0; j < 3; ++j) k_tile(x + 3 + j, 1, j < pwins[i] ? T_staron : T_staroff, PAL_PWR);
+        for (j = 0; j < win_target; ++j) k_tile(x + 2 + j, 1, j < pwins[i] ? T_staron : T_staroff, PAL_PWR);
     }
+    k_seg_number((unsigned)pwins[0] * 1000 + (unsigned)pwins[1] * 100 + (unsigned)pwins[2] * 10 + pwins[3]);
+}
+
+static void load_palettes(void) {
+    k_palette(0, backdrop_col, 1);
+    k_palette(PAL_ARENA, pal_arena, 16);
+    k_palette(PAL_FLAME, pal_flame, 16);
+    k_palette(PAL_BOMB, pal_bomb, 16);
+    k_palette(PAL_PWR, pal_pwr, 16);
+    k_palette(8, pal_p1, 16); k_palette(9, pal_p2, 16); k_palette(10, pal_p3, 16); k_palette(11, pal_p4, 16);
+    k_palette(PAL_BIG, pal_big, 16);
+}
+
+static void load_wins(void) {
+    unsigned char i, p;
+    char nm[3];
+    for (p = 0; p < 4; ++p) total_wins[p] = 0;
+    if (!rekor_gecerli(REKOR_SLOT)) return;
+    for (i = 0; i < 3; ++i) {
+        rekor_isim(REKOR_SLOT, i, nm);
+        for (p = 0; p < 4; ++p)
+            if (nm[0] == color_name[p][0] && nm[1] == color_name[p][1] && nm[2] == color_name[p][2])
+                total_wins[p] = (unsigned)rekor_puan(REKOR_SLOT, i);
+    }
+}
+
+static void save_wins(void) {
+    unsigned char order[4] = { 0, 1, 2, 3 };
+    unsigned char i, j, tmp;
+    for (i = 0; i < 3; ++i)
+        for (j = i + 1; j < 4; ++j)
+            if (total_wins[order[j]] > total_wins[order[i]]) {
+                tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+            }
+    rekor_ekle(REKOR_SLOT, 0, color_name[order[2]], total_wins[order[2]]);
+    rekor_ekle(REKOR_SLOT, 0, color_name[order[1]], total_wins[order[1]]);
+    rekor_ekle(REKOR_SLOT, 0, color_name[order[0]], total_wins[order[0]]);
 }
 
 /* flames flicker, bomb sparks and power-up badges glow: palette cycling */
@@ -316,41 +360,63 @@ static void frame(void) {
 
 /* ---------------------------------------------------------------- screens */
 static void setup(void) {
-    unsigned char i;
+    unsigned char i, p, sel = 0;
     k_hide_sprites(0);
     k_clear_map();
     backdrop();
-    k_fill_tiles(0, 3, 40, 7, ' ', 0);
+    k_fill_tiles(0, 2, 40, 6, ' ', 0);
     big_reset();
-    big_center(3, "FITIL");
-    big_center(6, "ARENASI");
-    k_fill_tiles(2, 16, 36, 13, ' ', 0);
-    k_print(3, 17, "OYUNCU SAYISI:", 2);
-    k_print(3, 19, "          YURU       BOMBA", 1);
-    k_print(3, 20, "1. OYUNCU W A S D    SOL SHIFT", 0);
-    k_print(3, 21, "2. OYUNCU OKLAR      SAG SHIFT", 0);
-    k_print(3, 22, "3-4.      NES/SNES KOLU (A)", 0);
-    k_print(3, 24, "YUKARI/ASAGI: OYUNCU SAYISI", 0);
-    k_print(3, 25, "SPACE/ENTER: BASLA  ESC: MENU", 0);
-    k_print(3, 27, "SANDIKLARI PATLAT, GUC TOPLA,", 0);
-    k_print(3, 28, "SON AYAKTA KALAN TURU ALIR. 3 TUR!", 0);
+    big_center(2, "FITIL");
+    big_center(5, "ARENASI");
+    k_fill_tiles(1, 13, 38, 16, ' ', 0);
+    k_print(4, 14, "OYUNCU SAYISI:", 2);
+    k_print(4, 16, "TUR SAYISI:   ", 2);
+    k_print(2, 18, "1:WASD SOL SHIFT 2:OKLAR SAG SHIFT", 0);
+    k_print(4, 20, "3-4: NES/SNES KOLU (A/B)", 0);
+    k_print(4, 22, "SPACE/ENTER: BASLA  ESC: MENU", 1);
+    if (rekor_gecerli(REKOR_SLOT)) {
+        k_print(11, 24, "GALIBIYET REKORU", 2);
+        rekor_goster(REKOR_SLOT, 14, 26, 0);
+    } else {
+        k_print(4, 25, "SANDIKLARI PATLAT, GUC TOPLA!", 0);
+        k_print(4, 27, "SON AYAKTA KALAN TURU ALIR.", 0);
+    }
     if (nplayers < 2) nplayers = 2;
+    if (win_target != 3 && win_target != 5) win_target = 3;
     ses_muzik(mus_tur);
+    load_palettes();
+    k_fade_in(10);
     for (;;) {
-        k_print(18, 17, "<", nplayers > 2 ? 3 : 0);
-        k_print_num(19, 17, nplayers, 1, 1);
-        k_print(20, 17, ">", nplayers < 4 ? 3 : 0);
+        k_tile(2, 14, sel == 0 ? '>' : ' ', 1);
+        k_tile(2, 16, sel == 1 ? '>' : ' ', 1);
+        k_print(20, 14, "<", nplayers > 2 ? 3 : 0);
+        k_print_num(21, 14, nplayers, 1, 1);
+        k_print(22, 14, ">", nplayers < 4 ? 3 : 0);
+        k_print(20, 16, "<", win_target > 3 ? 3 : 0);
+        k_print_num(21, 16, win_target, 1, 1);
+        k_print(22, 16, ">", win_target < 5 ? 3 : 0);
         /* the players line up and wave (walking on the spot) */
         for (i = 0; i < 4; ++i) {
-            if (i < nplayers) k_sprite(i, 104 + i * 32, 92 + ((anim >> 4) + i & 1), (anim >> 4) & 1 ? S_down1 : S_down0, PAL_P1 + i);
-            else k_sprite(i, 104 + i * 32, 92, S_ghost, PAL_P1 + i);
+            if (i < nplayers) k_sprite(i, 104 + i * 32, 76 + ((anim >> 4) + i & 1), (anim >> 4) & 1 ? S_down1 : S_down0, PAL_P1 + i);
+            else k_sprite(i, 104 + i * 32, 76, S_ghost, PAL_P1 + i);
         }
         frame();
-        if ((pad_new[0] | pad_new[1]) & (BTN_UP | BTN_RIGHT) && nplayers < 4) { ++nplayers; ses_efekt(sfx_secim); }
-        if ((pad_new[0] | pad_new[1]) & (BTN_DOWN | BTN_LEFT) && nplayers > 2) { --nplayers; ses_efekt(sfx_secim); }
-        if ((pad_new[0] | pad_new[1]) & (BTN_START | BTN_A)) break;
+        p = pad_new[0] | pad_new[1];
+        if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) { k_fade_out(8); k_menu(); }
+        if (p & BTN_UP && sel > 0) { --sel; ses_efekt(sfx_secim); }
+        if (p & BTN_DOWN && sel < 1) { ++sel; ses_efekt(sfx_secim); }
+        if (p & BTN_RIGHT) {
+            if (sel == 0 && nplayers < 4) { ++nplayers; ses_efekt(sfx_secim); }
+            else if (sel == 1 && win_target == 3) { win_target = 5; ses_efekt(sfx_secim); }
+        }
+        if (p & BTN_LEFT) {
+            if (sel == 0 && nplayers > 2) { --nplayers; ses_efekt(sfx_secim); }
+            else if (sel == 1 && win_target == 5) { win_target = 3; ses_efekt(sfx_secim); }
+        }
+        if (p & (BTN_START | BTN_A)) break;
     }
     k_hide_sprites(0);
+    k_fade_out(10);
 }
 
 static void message(const char *s, unsigned char pal) {
@@ -370,60 +436,82 @@ static void match_won(void) {
     big_center(6, line);
     big_center(10, "KAZANDI");
     ses_muzik(mus_sampiyon);
+    load_palettes();
+    k_fade_in(10);
     for (t = 0; t < 240; ++t) {
         k_sprite(0, 152, 120 + ((t >> 3) & 1 ? -4 : 0), (t >> 4) & 1 ? S_down1 : S_down0, PAL_P1 + winner);
         frame();
         if (t > 60 && ((pad_new[0] | pad_new[1]) & (BTN_START | BTN_A))) break;
     }
+    k_hide_sprites(0);
+    k_fade_out(10);
 }
 
 void main(void) {
-    unsigned char i, t;
+    unsigned char i, t, r, restart;
     k_init();
     big_init(slots, 16, PAL_BIG);
-    k_palette(0, backdrop_col, 1);
-    k_palette(PAL_ARENA, pal_arena, 16);
-    k_palette(PAL_FLAME, pal_flame, 16);
-    k_palette(PAL_BOMB, pal_bomb, 16);
-    k_palette(PAL_PWR, pal_pwr, 16);
-    k_palette(8, pal_p1, 16); k_palette(9, pal_p2, 16); k_palette(10, pal_p3, 16); k_palette(11, pal_p4, 16);
+    load_palettes();
+    k_fade_snap();
+    k_fade_level(0);
     k_vcopy(TILE_BASE * 32, tiles_data, sizeof(tiles_data));
     k_vcopy(0x2000, sprites_data, sizeof(sprites_data));
-    k_palette(PAL_BIG, pal_big, 16);
+    load_wins();
     for (;;) {
         setup();
-        k_seed(0x5151 + frame_count);
-        k_clear_map();
-        backdrop();
-        k_fill_tiles(0, 26, 40, 4, ' ', 0);
-        k_print(15, 29, "ESC: MENU", 0);
-        for (i = 0; i < 4; ++i) pwins[i] = 0;
-        round_no = 0;
-        winner = 255;
-        while (winner == 255) {
+        do {
+            restart = 0;
+            k_seed(0x5151 + frame_count);
+            k_clear_map();
+            backdrop();
+            k_fill_tiles(0, 26, 40, 4, ' ', 0);
+            k_print(10, 28, "SPACE:DUR  ESC:MENU", 0);
+            for (i = 0; i < 4; ++i) pwins[i] = 0;
+            round_no = 0;
+            winner = 255;
             new_round();
-            ses_muzik(mus_tur);
-            while (alive_count > 1) {
-                frame();
-                if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) k_menu();
-                players();
-                bombs_and_flames();
-                draw_players();
-            }
-            for (t = 0; t < 60; ++t) { frame(); bombs_and_flames(); draw_players(); }
-            for (i = 0; i < nplayers; ++i)
-                if (palive[i]) {
-                    ++pwins[i];
-                    message(" . OYUNCU TURU ALDI", 1);
-                    k_print_num(11, 27, i + 1, 1, 1);
-                    ses_muzik(mus_tur_sonu);
-                    if (pwins[i] == 3) winner = i;
+            draw_players();
+            load_palettes();
+            k_fade_in(10);
+            while (winner == 255 && !restart) {
+                ses_muzik(mus_tur);
+                while (alive_count > 1) {
+                    frame();
+                    if (((pad[0] | pad[1]) & (BTN_SELECT | BTN_START)) == (BTN_SELECT | BTN_START)) { k_fade_out(8); k_menu(); }
+                    if ((pad_new[0] | pad_new[1]) & BTN_START) {
+                        k_hide_sprites(0);
+                        r = durak(0);
+                        if (r == DURAK_MENU) { k_fade_out(8); k_menu(); }
+                        if (r == DURAK_YENIDEN) { restart = 1; k_fade_out(10); break; }
+                        draw_players();
+                        continue;
+                    }
+                    players();
+                    bombs_and_flames();
+                    draw_players();
                 }
-            if (!alive_count) { message("     BERABERE!", 1); ses_dur(); }
-            scores();
-            for (t = 0; t < 90; ++t) { frame(); draw_players(); }
-            message("", 0);
-        }
-        match_won();
+                if (restart) break;
+                for (t = 0; t < 60; ++t) { frame(); bombs_and_flames(); draw_players(); }
+                for (i = 0; i < nplayers; ++i)
+                    if (palive[i]) {
+                        ++pwins[i];
+                        message(" . OYUNCU TURU ALDI", 1);
+                        k_print_num(11, 27, i + 1, 1, 1);
+                        ses_muzik(mus_tur_sonu);
+                        if (pwins[i] == win_target) winner = i;
+                    }
+                if (!alive_count) { message("     BERABERE!", 1); ses_dur(); }
+                scores();
+                for (t = 0; t < 90; ++t) { frame(); draw_players(); }
+                message("", 0);
+                if (winner == 255) new_round();
+            }
+            if (!restart) {
+                ++total_wins[winner];
+                save_wins();
+                k_fade_out(10);
+                match_won();
+            }
+        } while (restart);
     }
 }
