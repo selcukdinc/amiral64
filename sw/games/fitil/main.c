@@ -368,18 +368,18 @@ static void setup(void) {
     big_reset();
     big_center(2, "FITIL");
     big_center(5, "ARENASI");
-    k_fill_tiles(1, 13, 38, 16, ' ', 0);
-    k_print(4, 14, "OYUNCU SAYISI:", 2);
-    k_print(4, 16, "TUR SAYISI:   ", 2);
-    k_print(2, 18, "1:WASD SOL SHIFT 2:OKLAR SAG SHIFT", 0);
-    k_print(4, 20, "3-4: NES/SNES KOLU (A/B)", 0);
-    k_print(4, 22, "SPACE/ENTER: BASLA  ESC: MENU", 1);
+    k_fill_tiles(1, 12, 38, 17, ' ', 0);
+    k_print(4, 12, "OYUNCU SAYISI:", 2);
+    k_print(4, 14, "TUR SAYISI:   ", 2);
+    k_print(2, 16, "1:WASD SOL SHIFT 2:OKLAR SAG SHIFT", 0);
+    k_print(4, 18, "3-4: NES/SNES KOLU (A/B)", 0);
+    k_print(4, 20, "SPACE/ENTER: BASLA  ESC: MENU", 1);
     if (rekor_gecerli(REKOR_SLOT)) {
-        k_print(11, 24, "GALIBIYET REKORU", 2);
-        rekor_goster(REKOR_SLOT, 14, 26, 0);
+        k_print(11, 22, "GALIBIYET REKORU", 2);
+        rekor_goster(REKOR_SLOT, 14, 24, 0);
     } else {
-        k_print(4, 25, "SANDIKLARI PATLAT, GUC TOPLA!", 0);
-        k_print(4, 27, "SON AYAKTA KALAN TURU ALIR.", 0);
+        k_print(4, 24, "SANDIKLARI PATLAT, GUC TOPLA!", 0);
+        k_print(4, 26, "SON AYAKTA KALAN TURU ALIR.", 0);
     }
     if (nplayers < 2) nplayers = 2;
     if (win_target != 3 && win_target != 5) win_target = 3;
@@ -387,18 +387,18 @@ static void setup(void) {
     load_palettes();
     k_fade_in(10);
     for (;;) {
-        k_tile(2, 14, sel == 0 ? '>' : ' ', 1);
-        k_tile(2, 16, sel == 1 ? '>' : ' ', 1);
-        k_print(20, 14, "<", nplayers > 2 ? 3 : 0);
-        k_print_num(21, 14, nplayers, 1, 1);
-        k_print(22, 14, ">", nplayers < 4 ? 3 : 0);
-        k_print(20, 16, "<", win_target > 3 ? 3 : 0);
-        k_print_num(21, 16, win_target, 1, 1);
-        k_print(22, 16, ">", win_target < 5 ? 3 : 0);
+        k_tile(2, 12, sel == 0 ? '>' : ' ', 1);
+        k_tile(2, 14, sel == 1 ? '>' : ' ', 1);
+        k_print(20, 12, "<", nplayers > 2 ? 3 : 0);
+        k_print_num(21, 12, nplayers, 1, 1);
+        k_print(22, 12, ">", nplayers < 4 ? 3 : 0);
+        k_print(20, 14, "<", win_target > 3 ? 3 : 0);
+        k_print_num(21, 14, win_target, 1, 1);
+        k_print(22, 14, ">", win_target < 5 ? 3 : 0);
         /* the players line up and wave (walking on the spot) */
         for (i = 0; i < 4; ++i) {
-            if (i < nplayers) k_sprite(i, 104 + i * 32, 76 + ((anim >> 4) + i & 1), (anim >> 4) & 1 ? S_down1 : S_down0, PAL_P1 + i);
-            else k_sprite(i, 104 + i * 32, 76, S_ghost, PAL_P1 + i);
+            if (i < nplayers) k_sprite(i, 104 + i * 32, 72 + ((anim >> 4) + i & 1), (anim >> 4) & 1 ? S_down1 : S_down0, PAL_P1 + i);
+            else k_sprite(i, 104 + i * 32, 72, S_ghost, PAL_P1 + i);
         }
         frame();
         p = pad_new[0] | pad_new[1];

@@ -70,14 +70,15 @@ static void num(unsigned char x, unsigned char y, unsigned long n, unsigned char
 }
 
 void rekor_goster(unsigned char slot, unsigned char x, unsigned char y, unsigned char pal) {
-    unsigned char i;
+    unsigned char i, r;
     char n[4];
     n[3] = 0;
     for (i = 0; i < 3; ++i) {
+        r = y + (i << 1);
         rekor_isim(slot, i, n);
-        k_tile(x, y + i, '1' + i, pal);
-        k_print(x + 2, y + i, n, pal);
-        num(x + 6, y + i, rekor_puan(slot, i), 6, pal);
+        k_tile(x, r, '1' + i, pal);
+        k_print(x + 2, r, n, pal);
+        num(x + 6, r, rekor_puan(slot, i), 6, pal);
     }
 }
 

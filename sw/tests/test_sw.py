@@ -247,11 +247,19 @@ def load_low(name):
         syms[label.lstrip(".")] = int(addr, 16)
     return k, syms
 
+def pal_nz(k, p):
+    """True if palette p (0..15) has any non-black colour in entries 1..15."""
+    a = 0x5000 + p * 32
+    return any(k.ppu.vram[a + 2:a + 32])
+
 #@ kristal
 k, S = load_low("kristal")
 check("kristal: fits below $8000 (loads at $0400)", len(rom("game_kristal.bin")) <= 0x7C00)
 run(k, 60, shot="kristal_title.png")              # (the extra data, 8 KB, is read in first)
 check("kristal: title screen", "KRISTALLERI TOPLA" in screen_text(k), screen_text(k))
+check("kristal: title palettes visible after fade (text 0-3 and hero 8)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 8)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 8)])
 check("kristal: crystals fall behind the title", sum(1 for i in range(8, 16) if k.rd(0x300 + 4 * i) < 240) >= 4)
 ST_TITLE, ST_DEMO, ST_SELECT, ST_CARD, ST_PLAY, ST_PAUSE, ST_DEATH, ST_CLEAR, ST_OVER = range(9)
 st = lambda: peek(k, S, "state")
@@ -268,6 +276,9 @@ tap(0x80)                                 # A: on with the level
 run(k, 10, shot="kristal_level1.png")
 txt = screen_text(k)
 check("kristal: level 1 drawn with its HUD", st() == ST_PLAY and "00/10" in txt and "PUAN" in txt and "OCAK 1-1" in txt, txt)
+check("kristal: level 1-1 palettes visible after fade (text 0-3, hero 8, icons 13)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 8, 13)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 8, 13)])
 W = 32
 cell = lambda x, y: peek(k, S, "map", y * W + x) & 15
 check("kristal: hero starts at (1,1)", peek(k, S, "hero_x") == 1 and peek(k, S, "hero_y") == 1)
@@ -837,6 +848,9 @@ check("fitil: fits below $8000 (loads at $0400)", len(rom("game_fitil.bin")) <= 
 run(k, 40, shot="fitil_setup.png")
 check("fitil: setup screen names the keys", "OYUNCU SAYISI" in screen_text(k) and "SOL SHIFT" in screen_text(k)
       and "OKLAR" in screen_text(k) and "TUR SAYISI" in screen_text(k), screen_text(k))
+check("fitil: setup palettes visible after fade (text 0-3 and players 8-11)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 8, 9, 10, 11)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 8, 9, 10, 11)])
 hold(k, 0x01, 2); hold(k, 0x01, 2)        # Right x2: 4 players
 check("fitil: player count", peek(k, S, "nplayers") == 4, f"{peek(k, S, 'nplayers')}")
 hold(k, 0x02, 2)                          # Left: back to 3
@@ -848,6 +862,9 @@ hold(k, 0x10, 2)
 run(k, 35, shot="fitil_arena.png")
 check("fitil: 3-player round starts", peek(k, S, "nplayers") == 3 and peek(k, S, "alive_count") == 3,
       f"n={peek(k, S, 'nplayers')} alive={peek(k, S, 'alive_count')}")
+check("fitil: arena palettes visible after fade (text 0-3 and players 8-11)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 8, 9, 10, 11)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 8, 9, 10, 11)])
 G = lambda x, y: peek(k, S, "grid", y * 15 + x)
 hold(k, 0x80, 1)                          # P1 drops a bomb at (1,1) ...
 check("fitil: bomb placed", G(1, 1) == 3, f"{G(1,1)}")
@@ -1219,6 +1236,13 @@ k, S = load_low("blok")
 check("blok: fits below $8000 (loads at $0400)", len(rom("game_blok.bin")) <= 0x7C00)
 run(k, 40, shot="blok_title.png")
 check("blok: title screen + rekor table", "BASLANGIC SEVIYESI" in screen_text(k) and "AMI" in screen_text(k), screen_text(k))
+check("blok: title palettes visible after fade (text 0-3 and sprites 12)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 12)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 12)])
+check("blok: rekor table has blank rows between entries 1, 2, 3",
+      chr(k.ppu.vram[0x4000 + (19 * 64 + 14) * 2]) == "1"
+      and chr(k.ppu.vram[0x4000 + (21 * 64 + 14) * 2]) == "2"
+      and chr(k.ppu.vram[0x4000 + (23 * 64 + 14) * 2]) == "3")
 check("blok: old $02E0 address unused", k.rd(0x02E0) == 0)
 # idle 20 seconds (1200 frames) starts attract-mode demo (fast-forward idle counter near 1200)
 k.wr(S["_title_idle"], 1195 & 0xFF); k.wr(S["_title_idle"] + 1, 1195 >> 8)
@@ -1495,8 +1519,14 @@ k, S = load_low("koridor")
 check("koridor: fits below $8000 (loads at $0400)", len(rom("game_koridor.bin")) <= 0x7C00)
 run(k, 80, shot="koridor_title.png")
 check("koridor: title names the keys and rekor table", "SHIFT" in screen_text(k) and "OKLAR" in screen_text(k) and "AMI" in screen_text(k), screen_text(k))
+check("koridor: title palettes visible after fade (text 0-3 and sprites 12)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 12)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 12)])
 hold(k, 0x10, 2); run(k, 30, shot="koridor_play.png")
 check("koridor: level 1 with its HUD", "DEPO" in screen_text(k) and "MERMI" in screen_text(k), screen_text(k))
+check("koridor: play palettes visible after fade (text 0-3, enemy 12, gun 13)",
+      all(pal_nz(k, p) for p in (0, 1, 2, 3, 12, 13)),
+      [pal_nz(k, p) for p in (0, 1, 2, 3, 12, 13)])
 # the view is drawn: wall tiles (96..223) fill the middle row of the view
 mid = [k.ppu.vram[0x4000 + 2 * (12 * 64 + c)] for c in range(40)]
 check("koridor: walls in the view", all(96 <= t < 224 for t in mid), mid)
@@ -1891,6 +1921,9 @@ tr = call(1, a1=8, probe=lum)
 check("lib: k_fade_out darkens step by step to black, one step a frame", pal1() == (0, 0) and all(a >= b for a, b in zip(tr, tr[1:])) and tr[0] > tr[-1] and len(tr) <= 12, tr)
 tr = call(2, a1=8, probe=lum)[1:]                # (the first sample is still the old, full colour)
 check("lib: k_fade_in brightens from black back to the colours", pal1() == (0x84, 0xF) and all(a <= b for a, b in zip(tr, tr[1:])) and tr[-1] > tr[0], tr)
+check("lib: k_fade_in preserves untouched palettes (text palette 0 stays bright)",
+      (k.ppu.vram[0x5002], k.ppu.vram[0x5003] & 15) == (0xFF, 0xF),
+      (k.ppu.vram[0x5002], k.ppu.vram[0x5003] & 15))
 tr = call(3, a1=8, probe=lambda: pal1())[1:]
 check("lib: k_flash starts white and falls back to the colours, one step a frame", tr[0][1] >= 14 and tr[0][0] >= 0xE0 and pal1() == (0x84, 0xF) and len(tr) <= 12, tr)
 call(4, a1=6, a2=30)

@@ -22,7 +22,7 @@
  *                                     and redraw after). Up/Down go through the letters A..Z 0..9 . space (held: repeats), Right or A
  *                                     take it and go on, Left or B go back; after the third A it returns with
  *                                     isim[0..2] filled. A to start with in [A..Z 0..9 . space].
- *   rekor_goster(slot, x, y, pal)     draw the table: three lines "1 AMI 001000" at tile x, y (12 wide)  */
+ *   rekor_goster(slot, x, y, pal)     draw the table: three lines "1 AMI 001000" at tile x, y..y+4 (12 wide, blank row between) */
 #ifndef REKOR_H
 #define REKOR_H
 #define REKOR_SLOTS 10

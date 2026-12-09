@@ -134,7 +134,10 @@ FROM_TESTS = {
     "27_tilsim_paket.png": "tilsim_pack.png",
     "28_tilsim_deste.png": "tilsim_deck.png",
     "29_tilsim_kazanc.png": "tilsim_kazanc.png",
-    # TODO: Doruk's pictures (30-33) go here after Doruk is merged
+    "30_doruk_baslik.png": "doruk_title.png",
+    "31_doruk_oyun.png": "doruk_bot_mid.png",
+    "32_doruk_harita.png": "doruk_map.png",
+    "33_doruk_boss.png": "doruk_boss2.png",
     "34_altin_baslik.png": "altin_title.png",
     "35_altin_oyun.png": "altin_1p.png",
     "36_altin_dukkan.png": "altin_dukkan.png",

@@ -652,7 +652,7 @@ static void title(void) {
     ctext(18, "SPACE:DUR   ESC:MENU", 2);
     ctext(20, "EN IYI PUAN", 1);
     rekor_goster(5, 14, 22, 0);
-    ctext(27, "A / SPACE: BASLA", 1);
+    ctext(28, "A / SPACE: BASLA", 1);
     load_pal();
     ses_muzik(mus_baslik);
     k_seg_number((unsigned)rekor_puan(5, 0));

@@ -40,7 +40,7 @@
 #define PAL_SPR 15
 
 #define MAXG 15                 /* the directory holds 16 entries, one of them is this launcher */
-#define HUD_ROWS 15             /* map rows 0-14 stay put; the strip below scrolls (split line 118) */
+#define HUD_ROWS 15             /* map rows 0-14 stay put; the strip below scrolls (split line 120) */
 #define STRIP_ROW 17            /* top row of the cards */
 #define CARD_W 7                /* tiles per card slot (6 card + 1 gap) */
 #define MARGIN 18               /* empty columns before the first card and after the last: it centres */
@@ -379,8 +379,8 @@ static void set_title(void) {
 }
 
 static void draw_title(unsigned char off) {
-    clear_rows(4, 2);
-    big_text((40 - 2 * title_cols) / 2 + off, 4, title_buf);
+    clear_rows(5, 2);
+    big_text((40 - 2 * title_cols) / 2 + off, 5, title_buf);
 }
 
 static void print_long(unsigned char x, unsigned char y, unsigned long v, unsigned char digits, unsigned char pal) {
@@ -392,15 +392,15 @@ static void print_long(unsigned char x, unsigned char y, unsigned long v, unsign
 }
 
 static void draw_counter(void) {
-    k_print_num(34, 2, sel + 1, 2, 1);
+    k_print_num(34, 3, sel + 1, 2, 1);
 }
 
 static void draw_header(void) {
-    clear_rows(2, 1);
-    text(1, 2, "AMIRAL 64", 2);
-    text(28, 2, (CART_SRC & 1) ? "FLASH" : "BRAM", 0);
-    text(36, 2, "/", 0);
-    k_print_num(37, 2, ngames, 2, 1);
+    clear_rows(3, 1);
+    text(1, 3, "AMIRAL 64", 2);
+    text(28, 3, (CART_SRC & 1) ? "FLASH" : "BRAM", 0);
+    text(36, 3, "/", 0);
+    k_print_num(37, 3, ngames, 2, 1);
     draw_counter();
 }
 
@@ -412,38 +412,38 @@ static void info_a(void) {
     title_palette(0);
     big_reset();
     set_title();
-    clear_rows(4, 2);
-    clear_rows(7, 8);
+    clear_rows(5, 2);
+    clear_rows(8, 8);
     /* "1 OYUNCU" / "2-4 OYUNCU" . genre */
     x = 0;
     pl[x++] = '0' + pmin[g];
     if (pmax[g] != pmin[g]) { pl[x++] = '-'; pl[x++] = '0' + pmax[g]; }
     pl[x] = 0;
     x = (40 - (str_len(pl) + 10 + str_len(genre[ic]))) / 2;
-    text(x, 7, pl, 1);
-    text(x + str_len(pl), 7, " OYUNCU", 1);
-    text(x + str_len(pl) + 8, 7, "/", 0);
-    text(x + str_len(pl) + 10, 7, genre[ic], 2);
+    text(x, 8, pl, 1);
+    text(x + str_len(pl), 8, " OYUNCU", 1);
+    text(x + str_len(pl) + 8, 8, "/", 0);
+    text(x + str_len(pl) + 10, 8, genre[ic], 2);
 }
 
 static void info_b(void) {
     unsigned char ic = icon[sel], slot;
     char nm[4];
-    center(9, desc1[ic], 0);                           /* a blank row between the lines of text */
-    center(11, desc2[ic], 0);
+    center(10, desc1[ic], 0);                           /* a blank row between the lines of text */
+    center(12, desc2[ic], 0);
     /* the best score and who made it (the shared tables, sw/lib/rekor.h) */
     slot = rekor_slot[ic];
     if (slot != 255 && rekor_gecerli(slot)) {
         rekor_isim(slot, 0, nm);
         nm[3] = 0;
-        text(12, 13, "REKOR", 2);
-        text(18, 13, nm, 3);
-        print_long(22, 13, rekor_puan(slot, 0), 6, 1);
+        text(12, 14, "REKOR", 2);
+        text(18, 14, nm, 3);
+        print_long(22, 14, rekor_puan(slot, 0), 6, 1);
     } else if (slot != 255) {
-        text(12, 13, "REKOR", 2);
-        text(18, 13, "--- ------", 0);
+        text(12, 14, "REKOR", 2);
+        text(18, 14, "--- ------", 0);
     }
-    if (ic >= 8) text(32, 13, "YENI!", 3);
+    if (ic >= 8) text(32, 14, "YENI!", 3);
 }
 
 static void draw_info(void) {                    /* everything at once (entering the tab) */
@@ -452,21 +452,15 @@ static void draw_info(void) {                    /* everything at once (entering
     prep = 1;
 }
 
-static void hud_rows_clear(void) { clear_rows(3, 12); }
+static void hud_rows_clear(void) { clear_rows(3, 13); }
 
 /* ---------------------------------------------------------------- tab bar */
 static const char *const tab_name[4] = { "OYUNLAR", "MUZIK KUTUSU", "KOLLAR", "HAKKINDA" };
 static const unsigned char tab_x[4] = { 1, 9, 22, 30 };       /* every text stays one tile in from the screen edges */
 static void draw_tabbar(void) {
-    unsigned char i, n, k;
-    clear_rows(0, 2);
-    for (i = 0; i < 4; ++i) {
-        text(tab_x[i], 0, tab_name[i], i == tab ? 1 : 0);
-        if (i == tab) {
-            n = str_len(tab_name[i]);
-            for (k = 0; k < n; ++k) k_tile(tab_x[i] + k, 1, '=', 1);
-        }
-    }
+    unsigned char i;
+    clear_rows(0, 3);
+    for (i = 0; i < 4; ++i) text(tab_x[i], 1, tab_name[i], i == tab ? 1 : 0);   /* row 1, the chosen tab in yellow */
 }
 
 /* ---------------------------------------------------------------- sprites: the shooting star and the orbiting sparkles */
@@ -672,7 +666,7 @@ static void about_draw(void) {
     big_center(3, "AMIRAL 64");
     center(6, "AMIRAL OYUN EVI", 1);
     text(1, 8, "ISLEMCI", 2);  text(10, 8, "6502, 6,25 MHZ", 0);
-    text(1, 10, "BELLEK", 2);  text(10, 10, "64 KB RAM, 256 KB KARTUS", 0);
+    text(1, 10, "BELLEK", 2);  text(10, 10, "64 KB RAM, 384 KB KARTUS", 0);
     text(1, 12, "EKRAN", 2);   text(10, 12, "320X240, 4096 RENK, 64 SPRITE", 0);
     text(1, 14, "SES", 2);     text(10, 14, "5 KANAL + DALGA BELLEGI", 0);
     text(1, 16, "KOLLAR", 2);  text(10, 16, "4 KOL VE KLAVYE", 0);
@@ -900,7 +894,7 @@ static unsigned char music_on;
 static unsigned char any_press(void) { return pad_new[0] | pad_new[1] | pad_new[2] | pad_new[3]; }
 
 static void banner(unsigned char on) {            /* demo mode: the header row says so, blinking */
-    if (on) { clear_rows(2, 1); center(2, "GOSTERI KIPI - BIR TUSA BAS", 1); }
+    if (on) { clear_rows(3, 1); center(3, "GOSTERI KIPI - BIR TUSA BAS", 1); }
     else draw_header();
 }
 

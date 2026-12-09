@@ -426,15 +426,15 @@ static unsigned char title(void) {
     ses_muzik(mus_tema);
     ses_hizlan(0);
     ses_ses(15);
-    panel(7, 2, 26, 7);
+    panel(7, 1, 26, 6);
     big_reset();
-    big_center(4, "BLOK YAGMURU");
-    panel(9, 10, 22, 7);
-    k_print(11, 11, "BASLANGIC SEVIYESI", 1);
-    k_print(11, 15, "SPACE/ENTER BASLA", 0);
-    panel(11, 18, 18, 7);
-    k_print(14, 19, "EN IYI PUAN", 2);
-    rekor_goster(REKOR_SLOT, 14, 21, 0);
+    big_center(3, "BLOK YAGMURU");
+    panel(9, 8, 22, 7);
+    k_print(11, 9, "BASLANGIC SEVIYESI", 1);
+    k_print(11, 13, "SPACE/ENTER BASLA", 0);
+    panel(11, 16, 18, 9);
+    k_print(14, 17, "EN IYI PUAN", 2);
+    rekor_goster(REKOR_SLOT, 14, 19, 0);
     k_print(4, 26, "OKLAR X/Z:DON C:TUT SPACE:DUR", 0);
     k_print(12, 28, "ESC: MENUYE DON", 2);
     for (i = 0; i < 8; ++i) { fx[i] = k_rand() % 38; fy[i] = k_rand() % 30; }
@@ -442,9 +442,9 @@ static unsigned char title(void) {
     k_fade_in(5);
     for (;;) {
         k_wait_frame(); ++t; ++title_idle;
-        k_print(18, 13, "<", start_level ? 2 : 3);
-        k_print_num(19, 13, start_level, 2, 0);
-        k_print(21, 13, ">", start_level < 9 ? 2 : 3);
+        k_print(18, 11, "<", start_level ? 2 : 3);
+        k_print_num(19, 11, start_level, 2, 0);
+        k_print(21, 11, ">", start_level < 9 ? 2 : 3);
         /* falling chips (sprites) */
         for (i = 0; i < 8; ++i) {
             if ((t & 1) == 0 && ++fy[i] > 240) { fy[i] = 0; fx[i] = k_rand() % 38; }

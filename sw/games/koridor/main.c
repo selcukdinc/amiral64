@@ -467,7 +467,7 @@ static void title(void) {
     k_print(4, 12, "KIRMIZI ARTI:CAN   SARI:MERMI", 0);
     k_print(14, 15, "EN IYI PUAN", 1);
     rekor_goster(REKOR_SLOT, 14, 17, 0);
-    k_print(10, 22, "SPACE / ENTER: BASLA", 1);
+    k_print(10, 24, "SPACE / ENTER: BASLA", 1);
     k_sprite(0, 24, 12, S_ew32_0, PAL_EN); k_sprite(1, 40, 12, S_ew32_1, PAL_EN);
     k_sprite(2, 24, 28, S_ew32_2, PAL_EN); k_sprite(3, 40, 28, S_ew32_3, PAL_EN);
     k_sprite(4, 264, 12, S_ea32_0, PAL_EN); k_sprite(5, 280, 12, S_ea32_1, PAL_EN);
