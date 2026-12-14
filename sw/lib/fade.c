@@ -68,7 +68,8 @@ void k_fade_level(unsigned char level) {
 
 void k_fade_out(unsigned char frames) {
     unsigned char f;
-    if (snapped && faded) fade_merge(); else k_fade_snap();
+    if (snapped && faded) { fade_merge(); return; }   /* already black: fading again would flash the old colours */
+    k_fade_snap();
     for (f = 1; f <= frames; ++f) {
         k_wait_frame();
         apply(16 - (unsigned char)(((unsigned)f * 16) / frames), 0);
