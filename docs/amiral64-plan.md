@@ -1,6 +1,6 @@
 # AMIRAL 64: Büyük Güncelleme Faz Planı
 
-Hazırlayan: ŞEF. Keşif: MEHMET (`build/plan/mehmet_rapor.md`), MURAT (`build/plan/murat_rapor.md`). Tarih: 2026-11-30.
+Hazırlayan: ŞEF. Keşif: MEHMET (`build/plan/mehmet_rapor.md`, depoda yok), MURAT (`build/plan/murat_rapor.md`, depoda yok). Tarih: 2026-11-30.
 
 ## Neden bu plan
 
@@ -23,7 +23,7 @@ Kullanıcılardan gelen yorumlar:
 2. **Hızlı ve hafif kontrol.** Her iş, yalnızca kendi oyununun testleriyle doğrulanır (Faz 1'de `make -C sw test T=<oyun>` eklenir). Ayrıca boyut tablosu (`tools/sizes.py`), kare bütçesi testi (ana döngü her karede dönmeli) ve ŞEF'in göz kontrolü için ekran görüntüleri kullanılır. Tam test yalnızca dalga sonlarında çalışır.
 3. **Özgünlük.** Yeni oyunlar türlerinin mekaniklerini kullanır, ama hiçbir mevcut oyunun adını, karakterini, çizimini, müziğini ya da bölümünü kopyalamaz. Karakterler, hikâye ve sanat bize ait.
 4. **Her faz kendi başına derlenir, testleri geçer ve kendi commit'i olur.** Kartuş her an açılabilir durumda kalır.
-5. **Kartuş 256 KB kalır** (donanım değişmeyeceği için). Yer kartuş sıkıştırmasıyla açılır (Faz 1).
+5. **Kartuş 384 KB (96 blok) kalır** (donanım değişmeyeceği için). Yer kartuş sıkıştırmasıyla açılır (Faz 1).
 6. Onaydan sonra soru sorulmaz. Kararsız kalınan yerde bu plandaki varsayılan uygulanır, sapmalar faz notuna yazılır.
 
 ## Ekip ve çalışma düzeni
@@ -56,7 +56,7 @@ Kullanıcılardan gelen yorumlar:
 
 ## Kartuş bütçesi
 
-Şu an 256 KB'ın 178,8 KB'ı dolu, 83 KB boş. Tahmini eklenecekler:
+Şu an 256 KB'ın 178,8 KB'ı dolu, 83 KB boş (bu rakamlar o günkü ölçümdür, kartuşun sonradan 384 KB (96 blok) olduğu görüldü). Tahmini eklenecekler:
 
 | Kalem | Tahmin |
 |---|---|
@@ -277,7 +277,7 @@ Hedef: oyuncunun ilk saniyeden "jokerler"i görmesi ve tanıdık "kör seç, oyn
   - Her dünya kendi karo takımını RLE'den VRAM'e yükler.
 - Kahraman çizimleri çalışırken desen yuvasına akıtılır: 64 desen sınırı aşılmadan bol animasyon olur.
 - **Test ve bot.**
-  - `tools/doruk_sim.py` zıplama fiziğinin Python modelidir. Her bölüm için kaydedilmiş bir tuş dizisi vardır.
+  - `tools/doruk_sim.py` zıplama fiziğinin Python modelidir. Her bölüm için kaydedilmiş bir tuş dizisi vardır. (Depoda yok. Bu işi `tools/doruk_bot.py` ve `tools/doruk_scan.py` yapıyor: bot tuşları kare kare oyunun RAM durumundan ve bölüm metninden üretiyor.)
   - Testler her bölümü emülatörde bu tuş dizisiyle sonuna kadar oynar. Kurallar değişince model de aynı commit'te değişir.
   - Hızlı geliştirmek için ilk bölümün testi önce gelir.
 - **Kayıt.** Açılmış dünyalar ve en iyi puan saklanır. Dünya haritası ekranından bölüm seçilir.

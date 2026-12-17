@@ -1,4 +1,4 @@
-# Retro Konsol
+# Amiral 64
 
 Digilent Nexys 4 DDR kartı için 6502 işlemcili bir oyun konsolu. Tamamı VHDL ile yazıldı ve macOS'ta
 VivadoMac'in açık kaynak akışıyla (GHDL, yosys, nextpnr-xilinx, openFPGALoader) derleniyor. İçinde T65 işlemci,
@@ -44,11 +44,12 @@ make -C sw
 ```
 
 Bu komut boot ROM'u, launcher'ı, dokuz oyunu ve kartuşu (384 KB) derler. Bitince `sw/build/` klasöründe
-`boot.mem`, `cart_00.mem` … `cart_1f.mem` ve `cart.bin` dosyaları olur. "Warning: 'sprites_data' is defined but never used" gibi
+`boot.mem`, `cart_00.mem` … `cart_5f.mem` (96 blok) ve `cart.bin` dosyaları olur. "Warning: 'sprites_data' is defined but never used" gibi
 uyarılar normaldir.
 
 > `sw/build/` altındaki `.mem` dosyaları (ROM ve kartuş görüntüleri) depoda hazır geliyor. Oyunları
-> değiştirmeyeceksen cc65 kurmadan ve `make` çalıştırmadan doğrudan projeyi oluşturabilirsin.
+> değiştirmeyeceksen cc65 kurmadan ve `make` çalıştırmadan doğrudan projeyi oluşturabilirsin. `.bin` dosyaları
+> (emülatör ve testler bunları okur) depoda yok, onlar için `make -C sw` gerekir.
 
 Sonra VivadoMac projesini oluştur:
 
@@ -84,7 +85,7 @@ cd vivado
 >    yeniden başlat. Linux'ta Vivado'yu `LC_ALL=en_US.UTF-8 vivado` ile başlat.
 > 3. Yarım kalan `vivado/konsol/` klasörünü sil, Vivado'yu yeniden aç ve `source create_project.tcl`'i tekrar çalıştır.
 
-> `make -C sw` adımını atlarsan sentez, `boot.mem` ya da `cart_00.mem` bulunamadığı için hata verir.
+> `boot.mem` ya da `cart_00.mem` yoksa (örneğin `make -C sw clean` çalıştırdıysan) sentez hata verir; `make -C sw` bunları yeniden üretir.
 > Oyunlarda bir şey değiştirdiğinde önce `make -C sw`, sonra yeniden bitstream.
 
 ---
@@ -162,7 +163,7 @@ Açılıştan sonra ekranın üstünde dört sekme durur: **OYUNLAR**, **MUZIK K
 
 **Gezinmek:** sol/sağ (ya da yukarı/aşağı): kartın butonları, klavyede A/D, W/S ya da ok tuşları, NES kolu.
 Her adımda kısa bir ses gelir. **Oynamak:** **A** ya da **Start** (BTNC, Sol Shift, Space, Enter). Ekran kararır,
-`YUKLENIYOR` yazar ve oyun başlar. Kartuşta en çok 15 oyun durabilir; kartuş sıkıştırıldığı için hepsi sığar.
+`YUKLENIYOR` yazar ve oyun başlar. Dizinde launcher'dan başka en çok 15 oyuna yer var. Kartuşta ise şu an yaklaşık 123 KB boş yer kalıyor ve sıkıştırılmış bir oyun ortalama 24 KB tuttuğu için yaklaşık 5 oyun daha sığar (`make -C sw hizli` doluluğu yazdırır).
 
 **Gösteri kipi:** 30 saniye hiçbir tuşa basmazsan ekran gösteriye geçer: önce açılış, sonra her oyunun kartı sırayla
 görünür; üstte `GOSTERI KIPI - BIR TUSA BAS` yazar. Herhangi bir tuş seçme ekranına döndürür.
@@ -208,7 +209,7 @@ VivadoMac'in alt panelindeki **Serial Terminal** sekmesini aç. Portu `/dev/cu.u
 Şunu görmelisin:
 
 ```
-RETRO KONSOL BOOT ROM
+AMIRAL 64 BOOT ROM
 K65>
 ```
 
@@ -661,7 +662,7 @@ Bu adım isteğe bağlı. Yapılınca kart, bilgisayara bağlı olmadan da açı
 
 Tcl Console'dan aynısı: `program_hw_cfgmem`, ardından `vivadomac_write_flash -offset 0x400000 sw/build/cart.bin`.
 
-Kartuş 384 KB'ı aşarsa fazlası yalnızca flash'ta durabilir (flash'ta bitstream'den sonra 12 MB boş; yükleme hızı 6,25 MHz SPI ile yaklaşık 780 KB/s). Flash'ta geçerli bir kartuş varsa boot ROM onu kullanır, yoksa bitstream'in içindekini (**BRAM**). Flash'taki
+Kartuş görüntüsü 384 KB'tır. Oyunlar bunu aşarsa `tools/mkcart.py` `the cartridge is full` diye durur, fazlası flash'a taşmaz. Flash'ta bitstream'den sonra 12 MB boş yer var (yükleme hızı 6,25 MHz SPI ile yaklaşık 780 KB/s). Flash'ta geçerli bir kartuş varsa boot ROM onu kullanır, yoksa bitstream'in içindekini (**BRAM**). Flash'taki
 oyunları değiştirmek için yalnızca 1–3. adımlar yeterlidir.
 
 ---
@@ -674,7 +675,7 @@ Sırayla dene ve her biri için ✓ ya da gördüğün farkı not al:
 - [ ] Seçme ekranında dokuz oyun kartı var, sağ üstte `BRAM`; sol/sağ ile şerit kayıyor, başlık değişiyor (5.2)
 - [ ] Müzik kutusunda konsol parçalarının yanı sıra oyun şarkıları (`OYUN: SARKI`) çalıyor ve kanal çubukları oynuyor
 - [ ] Bir oyundan Select + Start (ya da Esc) ile dönünce animasyonsuz, aynı oyun seçili geliyor
-- [ ] Select basılıyken CPU RESET: boot ROM menüsü; Serial Terminal'de `RETRO KONSOL BOOT ROM` ve `K65>` (5.3)
+- [ ] Select basılıyken CPU RESET: boot ROM menüsü; Serial Terminal'de `AMIRAL 64 BOOT ROM` ve `K65>` (5.3)
 - [ ] Monitörde `W 8406 FF` yazınca alttaki 8 LED yanıyor
 - [ ] Klavye: A/D ile seçme ekranında gezinme; oyunda W+A+Sol Shift ile Yukarı+Sol+Sağ Shift aynı anda
 - [ ] NES kolu: menüde gezinme, Fitil Arenası'nda her kolun kendi oyuncusu
@@ -698,7 +699,7 @@ Sırayla dene ve her biri için ✓ ya da gördüğün farkı not al:
 | --- | --- |
 | Open Target'ta cihaz yok | Kablo **PROG/UART** portunda mı, kart açık mı? Başka bir program (ör. açık bir seri terminal) USB'yi tutuyor olabilir; kabloyu çıkarıp tak |
 | Program Device hata veriyor | Messages'taki satırı not al. Güç anahtarını kapatıp aç, tekrar dene |
-| Ekran siyah, monitör "sinyal yok" diyor | VGA kablosu ve monitör girişi. Serial Terminal'de `RETRO KONSOL BOOT ROM` geliyorsa tasarım çalışıyor, sorun görüntü tarafında |
+| Ekran siyah, monitör "sinyal yok" diyor | VGA kablosu ve monitör girişi. Serial Terminal'de `AMIRAL 64 BOOT ROM` geliyorsa tasarım çalışıyor, sorun görüntü tarafında |
 | Ekran siyah, UART'ta da bir şey yok | CPU RESET'e bas. Hâlâ yoksa bitstream'in doğru yüklendiğinden emin ol (Messages). Bu, kartta ilk kez denenen bitstream olduğu için bildirilmesi gereken önemli bir bulgudur |
 | Görüntü kaymış, titriyor | Monitörün otomatik ayarını kullan; çözünürlük 640x480 @ 60 Hz |
 | Seçme ekranı yerine boot ROM menüsü geliyor | Açılışta Select (Tab) basılı mı, ya da bir NES kolunda Select takılı mı kalmış? Kartuş eski (launcher'sız) olabilir: `make -C sw` ve yeniden bitstream |
@@ -724,7 +725,8 @@ derleme bir iki dakika sürer. `tests/run_tests.sh vboard` aynı şeyi pencere a
 
 **Emülatör (yalnızca yazılım, gerçek hızda):**
 
-Kart yokken oyunları Mac'te Python emülatörüyle çalıştırıp ekran görüntüsü alabilirsin:
+Kart yokken oyunları Mac'te Python emülatörüyle çalıştırıp ekran görüntüsü alabilirsin. `boot.bin` ve `cart.bin`
+depoda yok (yalnızca `.mem` dosyaları var), önce `make -C sw` çalıştır:
 
 ```sh
 python3 tools/emu6502.py run sw/build/boot.bin --cart sw/build/cart.bin --frames 150 --png menu.png
@@ -740,7 +742,22 @@ tests/run_tests.sh          # hepsi (yaklaşık 20 dakika)
 tests/run_tests.sh sw       # yazılım: emülatörde boot ROM, launcher ve dokuz oyunun senaryolu testleri (Kristal Ocak'ın dokuz bölümü baştan sona oynanır), ekran görüntüleri sw/build/shots
 tests/run_tests.sh sim      # VHDL testbench'leri (GHDL)
 tests/run_tests.sh flow     # VivadoMac ile sentez, yerleştirme, bitstream
+tests/run_tests.sh vboard   # sentezlenen tasarım VivadoMac'in sanal kartında: klavyeyle launcher, Kristal Ocak'ta 1-1 oynanır
 ```
+
+Windows'ta betik MSYS2 üzerinde çalışır: zsh ve cc65 kurulu olmalı, GHDL yolu `GHDL=/c/msys64/ucrt64/bin/ghdl tests/run_tests.sh sim` gibi verilir.
+
+Yazılım testlerinin yalnızca bir kısmını çalıştırmak için `make -C sw test T=...` kullan. Bölüm adları
+`sw/tests/test_sw.py` içindeki `#@` satırlarında, virgülle birden fazla verilebilir. Hızlı bir kontrol için
+`make -C sw hizli` her şeyi derler, boyut tablosunu ve kartuşun doluluğunu yazar (emülatör çalışmaz).
+
+```sh
+make -C sw test T=kristal,launcher   # yalnızca bu iki bölüm
+make -C sw test T=doruk_tum          # Doruk'un bütün bölümleri bot ile baştan sona
+make -C sw hizli
+```
+
+`doruk_tum` her bölüm için yaklaşık bir dakika sürer, bu yüzden `T` verilmeyince çalışmaz; yalnızca adıyla seçilir.
 
 Bu belgedeki ekran görüntüleri emülatörden alınır. Bir oyun değişince yeniden üret:
 
@@ -760,8 +777,9 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
 | `hw/sim/` | Testbench'ler ve simülasyon modelleri (Xilinx primitive'leri, SPI flash) |
 | `constr/` | Nexys 4 DDR pinleri |
 | `sw/` | 6502 yazılımı: `boot/` boot ROM, `lib/` C oyun kütüphanesi (`bigtext.c`: büyük gölgeli başlık harfleri), `games/` launcher ve dokuz oyun, `tests/` |
-| `tools/` | `emu6502.py`, `ppu_model.py`, `apu_model.py`, `gfx.py` (metin çizimden karo/sprite), `font.py`, `mkcart.py`; `sesc.py` (MML derleyici), `sesdinle.py` (müzikten WAV); `kristal_sim.py` (Kristal Ocak kural modeli ve rota çözücü), `kristal_levels.py` (bölüm paketleyici); `docshots.py` (bu belgedeki ekran görüntüleri), `sizes.py` (oyunların bellek tablosu); `art/` launcher, Blok Yağmuru, Tılsım, Fitil Arenası, Kristal Ocak ve Koridor 64 grafiklerini (Koridor 64'ün açı ve uzaklık tablolarını da) üreten betikler (`art.txt` dosyaları bunlardan üretilir), `art/preview.py` bir `art.txt`'yi PNG'ye döker |
-| `vivado/` | `create_project.tcl`, `build_bitstream.tcl`, `sources.tcl` |
+| `tools/` | `emu6502.py`, `ppu_model.py`, `apu_model.py`, `gfx.py` (metin çizimden karo/sprite), `font.py`, `mkcart.py`, `bin2mem.py` (ikilik dosyadan `.mem` başlatma dosyası), `lz.py` (kartuşun LZ sıkıştırıcısı), `cartfill.py` (kartuş görüntüsü ne kadar dolu), `jukebox.py` (oyunların müziklerini launcher'ın müzik kutusu için tek veri bloğuna toplar); `sesc.py` (MML derleyici), `sesdinle.py` (müzikten WAV); `kristal_sim.py` (Kristal Ocak kural modeli ve rota çözücü), `kristal_levels.py` (bölüm paketleyici); `doruk_gen.py` (Doruk'un bölüm metinlerini üretir), `doruk_levels.py` (bölüm metinlerini kartuşun okuduğu `.dat` verisine paketler), `doruk_bot.py` (emülatörde Doruk'u oynayan bot), `doruk_scan.py` (bölümleri bot ile oynatıp sonucu yazar), `doruk_demo.py` (başlık ekranındaki demonun kaydı), `doruk_shot.py` ve `doruk_tour.py` (Doruk'tan ekran görüntüsü alır); `docshots.py` (bu belgedeki ekran görüntüleri), `sizes.py` (oyunların bellek tablosu); `art/` launcher, Blok Yağmuru, Tılsım, Yıldız Muhafızı, Fitil Arenası, Kristal Ocak, Mahalle Olimpiyatı, Koridor 64, Doruk'un Yolculuğu ve Altın Kanca grafiklerini (Koridor 64'ün açı ve uzaklık tablolarını da) üreten betikler (`art.txt` dosyaları bunlardan üretilir), `art/amiral_emblem.py` launcher'ın dümen ve çapa amblemi, feneri ve dalgaları (`amiral_art.py` kullanır), `art/pix.py` piksel çizim yardımcıları, `art/preview.py` bir `art.txt`'yi PNG'ye döker |
+| `vivado/` | `create_project.tcl`, `build_bitstream.tcl`, `sources.tcl`; `virtual_board_test.tcl` tasarımı VivadoMac'in sanal kartında pencere açmadan çalıştırır (`tests/run_tests.sh vboard`) |
+| `build/plan/` | Faz ilerleme notları (`faz4.md`, `faz5.md`, `faz8-jukebox.md`) |
 | `docs/` | Bu belgedeki ekran görüntüleri (emülatörden) |
 
 ## 14. Donanım özeti
@@ -769,9 +787,10 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
 - Tek saat: 100 MHz osilatörden MMCM ile 25 MHz. İşlemci saat yetkilendirmesiyle 6,25 MHz'te (ya da 1,79 MHz)
   çalışır.
 - Bellek haritası: `$0000-$7FFF` RAM, `$8000-$8FFF` G/Ç, `$9000-$DFFF` oyun RAM'i, `$E000-$FFFF` boot ROM.
-  Oyunlar `$9000`'a yüklenir (en çok 20 KB); daha büyükleri (Tılsım, 25 KB) `$0400`'e yüklenir, değişkenleri
-  `$9000`'da durur (`sw/game_c_low.cfg`). Kartuş dizinindeki her kayıt kendi yükleme adresini taşır.
-  `$02E0-$02FF`: oyunlar arası küçük kayıt alanı (en iyi puanlar, launcher'ın son seçimi).
+  Kartuştaki bütün oyunlar `$0400`'e yüklenir (en çok 31 KB; Tılsım 25 KB), değişkenleri
+  `$9000`'da durur (`sw/game_c_low.cfg`). Kartuş dizinindeki her kayıt kendi yükleme adresini taşır; `$9000`'a
+  yüklenen bir oyun en çok 20 KB olabilir, şu an kartuşta öyle bir oyun yok.
+  `$0210-$02FC`: oyunlar arası küçük kayıt alanı (en iyi puanlar, launcher'ın son seçimi).
 - Kartuş: 384 KB (96 x 4 KB blok RAM; flash'ta 12 MB'a kadar yer var, bölüm 8), dizinde en çok 16 kayıt (launcher + en çok 15 oyun, LZ sıkıştırmalı); ilk kayıt bayrağıyla launcher olabilir. Boot ROM
   `$FFF0`'da bir giriş sunar: `A` = dizin sırası ile `JSR $FFF0` o oyunu yükleyip başlatır.
   Register listesi: `sw/include/konsol.inc` ve `hw/` içindeki her bloğun baş açıklaması.

@@ -1,5 +1,7 @@
 # Oyunların bellek kullanımı
 
+Bu tablo eski bir derlemeden kalmadır: bazı oyunlar bugün `$0400`'dan yükleniyor ve Altın Kanca satırı yok. cc65 kurulu bir makinede `make -C sw` sonrası `python3 tools/sizes.py --md docs/boyutlar.md` ile yenilenmelidir.
+
 `python3 tools/sizes.py --md docs/boyutlar.md` ile üretilir (`make -C sw` sonrası). Bayt cinsinden.
 `$9000`'dan yüklenen oyunlar için yer 20 KB (20480), `$0400`'dan yüklenenler için 31 KB (31744).
 

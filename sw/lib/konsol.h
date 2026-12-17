@@ -94,7 +94,7 @@ void k_ek_yukle(void);                     /* extra data from the cartridge (gam
  *   kamera.h   kam_init / kam_takip / kam_uygula                   horizontal scrolling with column streaming
  *   msprite.h  msp_draw / anim_step / msp_pattern + msp_flush      metasprites, animation tables, pattern streaming
  *   kutu.h     kutu_ac / kutu_yaz / kutu_adim                      story text box, typed letter by letter
- *   rekor.h    rekor_baslat / rekor_sira / rekor_ekle / rekor_isim_gir   high score tables and name entry (RAM $0210-$02DF)
+ *   rekor.h    rekor_baslat / rekor_sira / rekor_ekle / rekor_isim_gir   high score tables and name entry (RAM $0210-$02CD)
  *   durak.h    durak                                               the pause menu
  *   ses.h      the sound engine; bigtext.h big title letters; vunpack = k_vunpack
  * k_split2 (above) adds a second raster band. tests/libtest.c and the "kutuphane" test section show each call used. */
