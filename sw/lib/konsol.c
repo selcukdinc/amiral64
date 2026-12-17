@@ -56,7 +56,7 @@ void k_print(unsigned char x, unsigned char y, const char *s, unsigned char pal)
 }
 
 void k_print_num(unsigned char x, unsigned char y, unsigned n, unsigned char digits, unsigned char pal) {
-    char buf[6];
+    char buf[7];
     unsigned char i = digits;
     buf[digits] = 0;
     while (i) { buf[--i] = '0' + n % 10; n /= 10; }
