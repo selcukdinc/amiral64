@@ -898,6 +898,9 @@ static unsigned char play(void) {
     unsigned char i;
     for (;;) {
         k_wait_frame();
+        kam_uygula();                                              /* right after the NMI, with the OAM of the same camera: the IRQ never reads half a value */
+        k_split(14, (kam_x >> 2) & 511, 0);                        /* the sky scenery band scrolls at a quarter speed */
+        k_split2(110, kam_x & 511, 0);                             /* the level from the horizon down */
         ++loops;
         ++anim_n;
         if (demo_on) {
@@ -935,9 +938,6 @@ static unsigned char play(void) {
             }
         }
         kam_takip((unsigned)HX() + 8, 4);
-        kam_uygula();
-        k_split(14, (kam_x >> 2) & 511, 0);                        /* the sky scenery band scrolls at a quarter speed */
-        k_split2(110, kam_x & 511, 0);                             /* the level from the horizon down */
         if ((kam_x >> 4) != last_mc) { last_mc = kam_x >> 4; for (i = 0; i < 24; ++i) ensure_col(last_mc + i); }
         spawns_step();
         draw();

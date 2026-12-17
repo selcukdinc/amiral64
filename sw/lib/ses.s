@@ -164,8 +164,10 @@ _ses_efekt:
         iny
         tya
         and #3
+        cmp q_rd                ; full (3 queued): drop the new effect
+        beq @full
         sta q_wr
-        rts
+@full:  rts
 
 ; void __fastcall__ ses_perde(signed char semitones): the next ses_efekt plays this much higher
 _ses_perde:
