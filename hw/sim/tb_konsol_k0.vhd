@@ -37,6 +37,8 @@ begin
     lit := 0;
     for i in an'range loop if an(i) = '0' then lit := lit + 1; end if; end loop;
     assert lit = 1 report "lit digits: " & integer'image(lit) severity failure;
+    -- no key pressed: the boot ROM leaves SEG_DIGITS at 0, so the lit digit shows "0" (seg7 pattern, active low)
+    assert seg = "1000000" report "7-segment pattern: " & to_string(seg) severity failure;
     wait until tx = '0' for 60 ms;
     assert tx = '0' report "no UART output from the boot ROM" severity failure;
     report "TEST PASSED";

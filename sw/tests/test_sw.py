@@ -1029,6 +1029,9 @@ lsym = {}
 for l in open(os.path.join(B, "game_launcher.lbl")):
     _, addr, label = l.split()
     lsym[label.lstrip(".")] = int(addr, 16)
+# the jukebox buffer (JB_BUF in launcher/main.c) sits at $9A00: the linker does not know it, so the BSS must end below it
+bss = re.search(r"^BSS\s+([0-9A-F]{6})\s+[0-9A-F]{6}\s+([0-9A-F]{6})", open(os.path.join(B, "game_launcher.map")).read(), re.M)
+check("launcher: the variables (BSS) end below the jukebox buffer at $9A00", bss and int(bss.group(1), 16) + int(bss.group(2), 16) <= 0x9A00, bss and bss.groups())
 lv = lambda k, name, size=1: sum(k.rd(lsym["_" + name] + i) << (8 * i) for i in range(size))
 mapcell = lambda k, x, y: (k.ppu.vram[0x4000 + y * 128 + x * 2], k.ppu.vram[0x4000 + y * 128 + x * 2 + 1])
 def to_home(k, limit=900):
@@ -1915,7 +1918,7 @@ def call(c, maxf=800, probe=None, **kw):
     raise RuntimeError(f"command {c} did not finish")
 pal1 = lambda: (k.ppu.vram[0x5022], k.ppu.vram[0x5023] & 15)       # palette 1, colour 1: pal_a[1] = $F84
 lum = lambda: sum((v >> 4) + (v & 15) for v in pal1()[:1]) + pal1()[1]
-check("lib: the test program runs", peek(k, S, "frame_count") > 0 or True)
+check("lib: the test program runs", peek(k, S, "frame_count") > 0)
 check("lib: palette starts as written", pal1() == (0x84, 0xF), pal1())
 tr = call(1, a1=8, probe=lum)
 check("lib: k_fade_out darkens step by step to black, one step a frame", pal1() == (0, 0) and all(a >= b for a, b in zip(tr, tr[1:])) and tr[0] > tr[-1] and len(tr) <= 12, tr)

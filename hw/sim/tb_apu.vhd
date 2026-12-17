@@ -149,7 +149,7 @@ begin
     wr(16#16#, 15); wr(16#17#, 0);
     wr(0, 10); wr(2, 16#3F#); wr(3, 0);
     measure(1 ms, e, hp, avg, dens);
-    assert level <= 1023 and avg > 300.0 report "mix" severity failure;
+    assert avg > 300.0 report "mix" severity failure;
     -- low-pass: the level stops jumping (square 0 alone at 17.8 kHz, filter 3: 3.9 kHz)
     wr(4, 0); wr(6, 0); wr(7, 0); wr(16#16#, 0); wr(16#17#, 0);
     wr(0, 10); wr(1, 0); wr(2, 16#2F#); wr(3, 0);

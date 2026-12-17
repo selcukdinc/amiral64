@@ -85,6 +85,20 @@ begin
     assert checked = 76800 report "not a whole frame" severity failure;
     assert (flags and x"68") = d report "collision/overflow flags" severity failure;
     assert flags(7) = '1' and nmi_n = '0' report "vblank flag and NMI (CTRL bit0 set)" severity failure;
+    -- raster IRQ: clear STATUS bit 4, RASTER = 100, CTRL bit 3 on; irq must rise on line 2 * 100 of the next frame
+    we <= '1'; addr <= x"4"; wdata <= x"10"; wait until rising_edge(clk);
+    addr <= x"A"; wdata <= x"64"; wait until rising_edge(clk);
+    addr <= x"3"; wdata <= x"0F"; wait until rising_edge(clk);
+    we <= '0';
+    wait until irq = '1' for 20 ms;
+    assert irq = '1' and y = 200 and x < 4 report "raster IRQ at y = " & integer'image(to_integer(y)) severity failure;
+    addr <= x"4"; wait for 1 ns;
+    assert rdata(4) = '1' report "STATUS bit 4 (raster IRQ) not set" severity failure;
+    -- a STATUS read in the same clock that sets the vblank flag (y = 480, x = 0) must not lose the flag or the NMI
+    wait until rising_edge(clk) and y = 479 and x = 799;
+    addr <= x"4"; re <= '1'; wait until rising_edge(clk); re <= '0';
+    wait for 1 ns;
+    assert rdata(7) = '1' and nmi_n = '0' report "vblank flag lost to a STATUS read in the same clock" severity failure;
     report "TEST PASSED";
     done <= true;
     wait;
