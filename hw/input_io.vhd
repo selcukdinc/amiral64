@@ -57,6 +57,8 @@ architecture rtl of input_io is
   signal kp1, kp2 : std_logic_vector(7 downto 0);
   signal p1, p2 : std_logic_vector(7 downto 0);
   signal nsync : std_logic_vector(3 downto 0) := (others => '1');
+  signal sw_m, sw_q : std_logic_vector(15 downto 0) := (others => '0');   -- two-flop synchronizer for the switches
+  signal btn_m : std_logic_vector(4 downto 0) := (others => '0');          -- first flop for the buttons
 
   function k(t : std_logic_vector(255 downto 0); code : integer) return std_logic is
   begin
@@ -111,7 +113,9 @@ begin
         count <= count - 1;
       end if;
       if re = '1' and addr = "000101" then ovr <= '0'; end if;
-      if frame_tick = '1' then btn_q <= buttons; end if;
+      sw_m <= sw; sw_q <= sw_m;
+      btn_m <= buttons;
+      if frame_tick = '1' then btn_q <= btn_m; end if;
       if rst = '1' then
         keys <= (others => '0'); ext <= '0'; brk <= '0'; pfx_t <= 0; wp <= (others => '0'); rp <= (others => '0'); count <= 0; ovr <= '0';
       end if;
@@ -170,8 +174,8 @@ begin
       when 5 =>
         rdata <= "000000" & ovr & '0';
         if count > 0 then rdata(0) <= '1'; end if;
-      when 8 => rdata <= sw(7 downto 0);
-      when 9 => rdata <= sw(15 downto 8);
+      when 8 => rdata <= sw_q(7 downto 0);
+      when 9 => rdata <= sw_q(15 downto 8);
       when 10 => rdata <= "000" & btn_q(0) & btn_q(1) & btn_q(2) & btn_q(3) & btn_q(4);
       when 16 to 47 =>
         for i in 0 to 7 loop rdata(i) <= keys((a - 16) * 8 + i); end loop;
