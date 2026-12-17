@@ -210,7 +210,6 @@ begin
       if re = '1' and addr = x"2" then vaddr <= vaddr + 1; fetch(0) <= '1'; end if;
 
       -- flags
-      if y = 480 and x = 0 then f_vblank <= '1'; end if;
       if y = 0 and x = 0 then f_vblank <= '0'; end if;
       if set_sbg = '1' then f_sbg <= '1'; end if;
       if set_sss = '1' then f_sss <= '1'; end if;
@@ -219,6 +218,7 @@ begin
       if re = '1' and addr = x"4" then
         f_vblank <= '0'; f_sbg <= '0'; f_sss <= '0'; f_over <= '0';
       end if;
+      if y = 480 and x = 0 then f_vblank <= '1'; end if;   -- after the read clear: set wins
       if rst = '1' then
         ctrl <= (others => '0'); f_vblank <= '0'; f_sbg <= '0'; f_sss <= '0'; f_raster <= '0'; f_over <= '0';
         scroll_x <= (others => '0'); scroll_y <= (others => '0'); vaddr <= (others => '0');
