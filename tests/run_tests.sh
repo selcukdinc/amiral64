@@ -1,8 +1,11 @@
 #!/bin/zsh
 # Retro konsol test runner.
-#   tests/run_tests.sh            all GHDL testbenches + software tests + full VivadoMac flow to a bitstream
+#   tests/run_tests.sh            all: software tests, GHDL testbenches, VivadoMac flow to a bitstream, virtual board
+#   tests/run_tests.sh sw         software build and tests only (make -C sw, make -C sw test)
 #   tests/run_tests.sh sim        testbenches only
 #   tests/run_tests.sh tb_vga     testbenches whose name contains "tb_vga"
+#   tests/run_tests.sh flow       VivadoMac flow only: synthesis, place & route, bitstream
+#   tests/run_tests.sh vboard     the synthesized design on VivadoMac's virtual board (Verilator)
 # The design and testbench file lists come from vivado/sources.tcl, the same list VivadoMac uses.
 set -u
 K="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,26 +25,29 @@ if [[ -z "$filter" || "$filter" == sw ]] && [[ -f "$K/sw/Makefile" ]]; then
   fi
 fi
 
-design=(${(f)"$(sed -n 's/^add_files  *\(hw\/[^ ]*\.vhd\).*$/\1/p' "$K/vivado/sources.tcl")"})
-simsrc=(${(f)"$(sed -n 's/^add_files -fileset sim_1  *\(.*\.vhd\)$/\1/p' "$K/vivado/sources.tcl")"})
-work="$B/ghdl"; rm -rf "$work"; mkdir -p "$work"
-for m in "$K"/hw/*.mem(N) "$K"/sw/build/*.mem(N); do cp "$m" "$work"/; done
-python3 "$K/tools/ppu_model.py" scene 1 "$work"   # PPU testbench scene + expected frame
-opts=(--std=08 -fsynopsys --workdir="$work" --work=xil_defaultlib)
-if ! (cd "$K" && "$GHDL" -a $opts $design $simsrc) > "$B/analyze.log" 2>&1; then
-  echo "FAIL  GHDL analysis (see $B/analyze.log)"; head -5 "$B/analyze.log"; exit 1
-fi
-for tb in ${(f)"$(for f in $simsrc; do sed -n 's/^entity \(tb_[a-z0-9_]*\) is.*/\1/p' "$K/$f"; done)"}; do
-  [[ -n "$filter" && "$filter" != all && "$filter" != sim && "$tb" != *"$filter"* ]] && continue
-  log="$B/$tb.log"
-  (cd "$work" && "$GHDL" --elab-run $opts "$tb" --assert-level=error --max-stack-alloc=0 --ieee-asserts=disable-at-0) > "$log" 2>&1
-  rc=$?
-  if [[ $rc -eq 0 ]] && grep -q "TEST PASSED" "$log"; then
-    echo "PASS  $tb"; pass=$((pass+1))
-  else
-    echo "FAIL  $tb (exit $rc)"; grep -E "error|failure|FAIL" "$log" | head -5 | sed 's/^/      /'; fail=$((fail+1))
+# GHDL and the testbenches: not needed for sw, flow, vboard
+if [[ "$filter" != sw && "$filter" != flow && "$filter" != vboard ]]; then
+  design=(${(f)"$(sed -n 's/^add_files  *\(hw\/[^ ]*\.vhd\).*$/\1/p' "$K/vivado/sources.tcl")"})
+  simsrc=(${(f)"$(sed -n 's/^add_files -fileset sim_1  *\(.*\.vhd\)$/\1/p' "$K/vivado/sources.tcl")"})
+  work="$B/ghdl"; rm -rf "$work"; mkdir -p "$work"
+  for m in "$K"/hw/*.mem(N) "$K"/sw/build/*.mem(N); do cp "$m" "$work"/; done
+  python3 "$K/tools/ppu_model.py" scene 1 "$work"   # PPU testbench scene + expected frame
+  opts=(--std=08 -fsynopsys --workdir="$work" --work=xil_defaultlib)
+  if ! (cd "$K" && "$GHDL" -a $opts $design $simsrc) > "$B/analyze.log" 2>&1; then
+    echo "FAIL  GHDL analysis (see $B/analyze.log)"; head -5 "$B/analyze.log"; exit 1
   fi
-done
+  for tb in ${(f)"$(for f in $simsrc; do sed -n 's/^entity \(tb_[a-z0-9_]*\) is.*/\1/p' "$K/$f"; done)"}; do
+    [[ -n "$filter" && "$filter" != all && "$filter" != sim && "$tb" != *"$filter"* ]] && continue
+    log="$B/$tb.log"
+    (cd "$work" && "$GHDL" --elab-run $opts "$tb" --assert-level=error --max-stack-alloc=0 --ieee-asserts=disable-at-0) > "$log" 2>&1
+    rc=$?
+    if [[ $rc -eq 0 ]] && grep -q "TEST PASSED" "$log"; then
+      echo "PASS  $tb"; pass=$((pass+1))
+    else
+      echo "FAIL  $tb (exit $rc)"; grep -E "error|failure|FAIL" "$log" | head -5 | sed 's/^/      /'; fail=$((fail+1))
+    fi
+  done
+fi
 
 if [[ -z "$filter" || "$filter" == flow ]]; then
   [[ -x "$BIN" ]] || { echo "VivadoMac not found at $BIN (set VIVADOMAC_BIN)"; exit 1; }
