@@ -1,4 +1,4 @@
-# Retro Konsol — Tuş Rehberi
+# Amiral 64 — Tuş Rehberi
 
 Konsol, kartın **USB HOST** portuna takılan sıradan bir USB klavyeyle oynanır. Oyunların içinde artık "A", "B"
 yerine tuşların kendi adları yazar. Bu sayfa hepsini bir arada gösterir.

@@ -26,7 +26,7 @@ Her faz kendi başına derlenir ve testleri geçer. Her faz ayrı bir commit olu
 ## Faz 1: Yazılım ses motoru (Aşama A)
 
 **Yapılacaklar**
-- `sw/lib/ses.c` ve `ses.h` yazılır. İşi her karede bir kez çağrılan `ses_frame()` yapar:
+- `sw/lib/ses.s` ve `ses.h` yazılır. İşi her karede bir kez çağrılan `ses_frame()` yapar:
   - **Müzik:** Tracker tarzı. Desenler ve sıra listesi olur; döngü noktası, tempo ve transpoz ayarlanabilir.
   - **Enstrüman:** Her karede yazılımla volume zarfı (atak, sustain, release), duty dizisi, vibrato, nota kaydırma ve arpej. Akorlar tek kanalda çalınabilir.
   - **Davul seti:** Gürültü kanalında trampet, hi-hat ve crash. Üçgen kanalda perdesi düşen kick.
@@ -139,7 +139,7 @@ TITLE ─► OCAK SEÇ ─► BÖLÜM KARTI ─► OYUN ◄──► DURAKLAT (D
 **Yapılacaklar**
 - `main()` açık bir durum makinesine dönüşür (`enum durum`). Her durumun kendi giriş ve kare fonksiyonu olur.
 - **Başlık ekranı:** Bigtext ile logo, düşen kristaller, ve beklenirse kendi kendine oynayan bir demo (attract).
-- **Ocak seç ekranı:** Açılan bölümler, en iyi yıldızlar ve rekor gösterilir. Hepsi `$02E0` kayıt alanında tutulur.
+- **Ocak seç ekranı:** Açılan bölümler, en iyi yıldızlar ve rekor gösterilir. Hepsi `$02E8`'den başlayan kayıt alanında tutulur.
 - **Bölüm kartı:** "OCAK 2-3", bölümün adı, hedef kristal sayısı ve yeni mekaniğin tek satırlık tanıtımı.
 - **Ölüm animasyonu:** Toz bulutu, kısa bir duraklama, sonra bölüm yeniden başlar.
 - **Bölüm sonu:** Kalan süre puana sayılarak eklenir. 1–3 yıldız verilir: kapıdan çıkmak, bütün kristaller ve ölmeden bitirmek.

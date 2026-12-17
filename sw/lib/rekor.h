@@ -1,8 +1,9 @@
 /* High score tables kept in RAM while the board is on, and the name entry screen (lib/rekor.c).
  *
- * RAM: $0210-$02DF (208 bytes). $0200-$0203 are the boot ROM's vectors; $02E0-$02FF hold the small saves of
- * Blok Yagmuru ($02E0), Tilsim ($02E4), Kristal Ocak ($02E8) and the launcher ($02FC). Nothing else in
- * $0204-$02DF is used by the boot ROM or any game, and the boot ROM does not clear RAM on a reset.
+ * RAM: the tables use $0210-$02CD (10 slots of 19 bytes). $0200-$0203 are the boot ROM's vectors. Above the tables sit
+ * the small saves of single games: Olimpiyat ($02CE-$02DC), Tilsim ($02E4), Kristal Ocak ($02E8), Doruk ($02F8-$02FB)
+ * and the launcher ($02FC). Blok Yagmuru used $02E0 once, it keeps its score in slot 1 now. Nothing else in
+ * $0204-$020F or $02DD-$02E3 is used by the boot ROM or any game, and the boot ROM does not clear RAM on a reset.
  * 10 slots of 19 bytes at $0210 + 19 * slot: [check][3 x (3 initials, score as 3 bytes little endian)].
  * check = XOR of the 18 bytes ^ $A5, so zeroed or never written RAM reads as invalid.
  *
