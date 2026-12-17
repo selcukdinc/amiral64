@@ -8,8 +8,11 @@ UART, animasyonlu bir açılış ve oyun seçme ekranı (launcher) ve kartuşta 
 Bu belge, projeyi ilk kez karta yükleyecek ve test edecek kişi için yazıldı: her adımda ne yapacağını ve
 karşısına ne çıkacağını anlatıyor.
 
-> Durum: Her şey simülasyonda ve emülatörde test edildi, gerçek kartta henüz denenmedi. Beklenenden farklı bir
-> şey görürsen "Sorun giderme" bölümüne bak ve gördüğünü not al.
+> Durum: Simülasyonda ve emülatörde test edildi, gerçek kartta da çalıştırıldı: klavyeyle kullanıldı ve Fitil Arenası
+> canlı oynandı. Beklenenden farklı bir şey görürsen "Sorun giderme" bölümüne bak ve gördüğünü not al.
+
+**Sunum ve video:** proje sunumu [`docs/sunum/AMIRAL64_sunum.pptx`](docs/sunum/AMIRAL64_sunum.pptx), anlatım videosu
+[YouTube'da](https://www.youtube.com/watch?v=uUjyDU-w4VA) (Selçuk Dinç ve Kerem Yağız Acar).
 
 ---
 
@@ -98,13 +101,13 @@ cd vivado
 3. **Messages** sekmesinde birkaç sarı uyarı göreceksin. Bunlar normal:
    - `no assignment for offsets 8:15 of signal "ABC"` (ayrıca `"X"` ve `"Y"`) ve
      `comparing non-numeric vector is unexpected`: T65 işlemci çekirdeğinin kendi kodundan gelir, zararsızdır.
-   - `Synthesis finished: yaklaşık 3000 LUTs` bilgisi.
+   - `Synthesis finished: yaklaşık 3800 LUTs` bilgisi (son ölçüm 3.787).
 4. Bitince "Bitstream Generation successfully completed." yazan bir pencere açılır. **Open Hardware Manager and program the
    device** seçeneğiyle devam edebilirsin.
 
 Bitstream dosyası: `vivado/konsol/konsol.runs/impl_1/konsol_top.bit`.
 
-Zamanlama raporu (**Report Timing Summary**) `clk` saati için 25 MHz hedefte yaklaşık 60 MHz Fmax ve pozitif
+Zamanlama raporu (**Report Timing Summary**) `clk` saati için 25 MHz hedefte yaklaşık 49 MHz Fmax (son ölçüm 48,8) ve pozitif
 WNS göstermeli.
 
 ---
@@ -820,4 +823,4 @@ Görüntülerin çoğu, testlerin oyunları oynarken aldığı ekranlardır (`sw
 | `$8118`, `$8119` | Kare 0, 1 sweep: bit 7 açık, bit 6–4 her n+1 karede, bit 3 periyot aşağı (perde yukarı), bit 2–0 kaydırma |
 | `$811A`–`$811E` | Kanal 0–4 atak/sürdürme: bit 7–4 atak (0 = hemen), bit 3–0 sönümün duracağı ses |
 | `$8120`–`$812F` | Dalga RAM'i: 4 bitlik 32 örnek, önce yüksek yarım bayt |
-- Kaynak kullanımı: yaklaşık 3.000 LUT ve tahminen 115 blok RAM (135'in %85'i: kartuşun 96'sı + CPU RAM'i, oyun RAM'i, boot ROM ve PPU için yaklaşık 19). Sentez raporuyla doğrulanmadı; 128 bank (512 KB) sığmaz.
+- Kaynak kullanımı (VivadoMac sentez raporu): 3.787 LUT ve 135 blok RAM'in 87'si, Fmax 48,8 MHz (hedef 25 MHz). Kartuşun boş (hep `$FF`) bankları sentezde kırpıldığı için 96 bankın hepsi blok RAM tutmuyor; 96 bank da dolarsa yaklaşık 110 blok RAM gerekir. 128 bank (512 KB) sığmaz. Kartuşta dokuz oyun 261 KB tutuyor, 123 KB boş.
